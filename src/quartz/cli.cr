@@ -262,9 +262,19 @@ module Quartz
       case action
       when "ping"
         port = argv.first? || Quartz::Serial::DEFAULT_PATH
+        debug = ENV["QUARTZ_RPC_DEBUG"]? == "1"
         transport = Quartz::Serial.new(port)
         transport.open
         begin
+          # Flipper boots in interactive CLI mode; transition to RPC framing.
+          transport.drain(200.milliseconds)
+          transport.write("\r".to_slice)
+          banner1 = transport.drain(300.milliseconds)
+          STDERR.puts "[drain1] #{banner1.size}b" if debug
+          transport.write("start_rpc_session\r".to_slice)
+          banner2 = transport.drain(1000.milliseconds)
+          STDERR.puts "[drain2] #{banner2.size}b" if debug
+
           client = Quartz::RPC::Client.new(transport)
           echoed = client.ping
           STDOUT.puts echoed.hexstring

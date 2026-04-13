@@ -59,6 +59,31 @@ module Quartz
       io.flush
     end
 
+    # Drain pending input within `duration`. Used to swallow CLI banner text
+    # after the `start_rpc_session\r\n` transition on real Flipper devices.
+    # Crystal's File uses nonblocking IO + evented scheduler, so termios VTIME
+    # is ignored; we use the scheduler's read_timeout instead.
+    def drain(duration : Time::Span = 400.milliseconds) : Bytes
+      io = @io || raise IO::Error.new("serial: not open")
+      acc = IO::Memory.new
+      deadline = Time.instant + duration
+      buf = Bytes.new(256)
+      loop do
+        remaining = deadline - Time.instant
+        break if remaining <= Time::Span.zero
+        io.read_timeout = remaining
+        begin
+          n = io.read(buf)
+          break if n == 0
+          acc.write(buf[0, n])
+        rescue IO::TimeoutError
+          break
+        end
+      end
+      io.read_timeout = nil
+      acc.to_slice
+    end
+
     private def configure_raw(fd : Int32) : Nil
       t = uninitialized LibC::Termios
       if LibC.tcgetattr(fd, pointerof(t)) != 0
