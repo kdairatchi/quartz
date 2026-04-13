@@ -26,7 +26,8 @@ module Quartz
       when "init"    then cmd_init(argv)
       when "connect" then cmd_connect(argv)
       when "repl"    then cmd_repl(argv)
-      when "build", "rpc", "sim", "signal", "tap"
+      when "rpc"     then cmd_rpc(argv)
+      when "build", "sim", "signal", "tap"
         STDOUT.puts "todo: #{sub}"
         0
       else
@@ -64,6 +65,27 @@ module Quartz
     private def cmd_repl(argv)
       STDOUT.puts "repl: not yet implemented"
       0
+    end
+
+    private def cmd_rpc(argv)
+      action = argv.shift?
+      case action
+      when "ping"
+        port = argv.first? || Quartz::Serial::DEFAULT_PATH
+        transport = Quartz::Serial.new(port)
+        transport.open
+        begin
+          client = Quartz::RPC::Client.new(transport)
+          echoed = client.ping
+          STDOUT.puts echoed.hexstring
+          0
+        ensure
+          transport.close
+        end
+      else
+        STDERR.puts "rpc: usage: quartz rpc ping [port]"
+        1
+      end
     end
   end
 end

@@ -19,6 +19,9 @@ describe Quartz::CLI do
 
   it "prints todo for unfinished subcommands" do
     Quartz::CLI.run(["build"]).should eq 0
-    Quartz::CLI.run(["rpc"]).should eq 0
+  end
+
+  it "returns 1 when rpc is called without a subaction" do
+    Quartz::CLI.run(["rpc"]).should eq 1
   end
 end

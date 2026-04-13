@@ -1,10 +1,28 @@
 require "c/termios"
 require "../transport"
 
+# Fallback constants for lib_c builds that ship an incomplete termios binding.
+# Values are Linux asm-generic/termbits.h canonical integers.
+lib LibC
+  {% unless LibC.has_constant?(:VMIN) %}
+    VMIN = 6
+  {% end %}
+  {% unless LibC.has_constant?(:VTIME) %}
+    VTIME = 5
+  {% end %}
+  {% unless LibC.has_constant?(:B115200) %}
+    B115200 = 0o010002
+  {% end %}
+  {% unless LibC.has_method?(:cfsetispeed) %}
+    fun cfsetispeed(termios_p : Termios*, speed : SpeedT) : Int
+    fun cfsetospeed(termios_p : Termios*, speed : SpeedT) : Int
+  {% end %}
+end
+
 module Quartz
   class Serial < Transport
     DEFAULT_PATH = "/dev/ttyACM0"
-    DEFAULT_BAUD = LibC::B115200
+    DEFAULT_BAUD = LibC::SpeedT.new(LibC::B115200)
 
     getter path : String
     @io : File?
