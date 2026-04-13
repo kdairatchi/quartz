@@ -1,0 +1,12 @@
+App(
+    appid="hello_quartz",
+    name="Hello Quartz",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="hello_quartz_main",
+    stack_size=1 * 1024,
+    fap_category="Examples",
+    fap_icon_assets="",
+    fap_author="kdairatchi",
+    fap_version="0.1",
+    fap_description="Minimal FAP that prints 'Hello from quartz' to the canvas.",
+)

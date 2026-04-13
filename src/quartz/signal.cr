@@ -1,0 +1,7 @@
+require "./signal/fff"
+require "./signal/sub_ghz"
+require "./signal/nfc"
+require "./signal/infrared"
+require "./signal/ibutton"
+require "./signal/rfid"
+require "./signal/content_id"

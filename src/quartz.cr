@@ -2,6 +2,17 @@ module Quartz
   VERSION = {{ `shards version "#{__DIR__}/.."`.chomp.stringify }}
 end
 
+require "./quartz/errors"
+require "./quartz/errors_ext"
+require "./quartz/sdk/variant"
+require "./quartz/sdk/manifest"
+require "./quartz/sdk/cache"
+require "./quartz/fam/parser"
+require "./quartz/build/driver"
+require "./quartz/log"
+require "./quartz/config"
+require "./quartz/device/enumerator"
+require "./quartz/cli/verbose"
 require "./quartz/transport"
 require "./quartz/transport/serial"
 require "./quartz/transport/ble"
@@ -14,6 +25,7 @@ require "./quartz/rpc/client"
 require "./quartz/ai/router"
 require "./quartz/ai/ollama"
 require "./quartz/ai/claude"
+require "./quartz/signal"
 require "./quartz/cli"
 
 exit Quartz::CLI.run(ARGV) if PROGRAM_NAME.ends_with?("/quartz") || File.basename(PROGRAM_NAME) == "quartz"

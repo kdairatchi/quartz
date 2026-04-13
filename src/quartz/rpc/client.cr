@@ -1,10 +1,11 @@
+require "../errors"
 require "../transport"
 require "./frame"
 require "./messages"
 
 module Quartz
   module RPC
-    class Error < Exception
+    class Error < Quartz::Error
       getter status : CommandStatus
 
       def initialize(@status : CommandStatus, message : String? = nil)
