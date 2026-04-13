@@ -4,3 +4,6 @@
 *.dwarf
 /docs/
 shard.lock
+
+# toolchain
+/lib/

@@ -19,6 +19,36 @@ module Quartz
       DEFAULT_TIMEOUT       = 60.seconds
       DEFAULT_MAX_REDIRECTS = 5
 
+      # Allowlist of SDK/firmware hosts. Extend via QUARTZ_SDK_HOSTS (comma-sep).
+      # Blocks SSRF via user-controlled URLs: localhost, RFC1918, link-local, cloud metadata.
+      ALLOWED_HOSTS = %w[
+        update.flipperzero.one
+        github.com
+        api.github.com
+        objects.githubusercontent.com
+        codeload.github.com
+        raw.githubusercontent.com
+      ]
+
+      class UnsafeHostError < Quartz::Error; end
+
+      private def self.assert_safe_url!(url : String)
+        uri = URI.parse(url)
+        host = uri.host.to_s.downcase
+        raise UnsafeHostError.new("blank host in url: #{url}") if host.empty?
+        scheme = uri.scheme.to_s.downcase
+        extra = (ENV["QUARTZ_SDK_HOSTS"]? || "").split(',').map(&.strip.downcase).reject(&.empty?)
+        # Extras are explicit opt-ins (test servers, mirrors) — skip scheme/IP checks for them.
+        return if extra.includes?(host)
+        raise UnsafeHostError.new("only https allowed: #{url}") unless scheme == "https"
+        unless ALLOWED_HOSTS.includes?(host)
+          raise UnsafeHostError.new("host not in allowlist: #{host} (set QUARTZ_SDK_HOSTS to extend)")
+        end
+        if host =~ /^(\d+\.\d+\.\d+\.\d+|\[.*\])$/
+          raise UnsafeHostError.new("ip literal hosts blocked: #{host}")
+        end
+      end
+
       struct Source
         getter url : String
         getter sha256 : String?
@@ -66,6 +96,7 @@ module Quartz
         current = url
         redirects = 0
         loop do
+          assert_safe_url!(current)
           uri = URI.parse(current)
           client = HTTP::Client.new(uri)
           client.connect_timeout = timeout
@@ -212,6 +243,7 @@ module Quartz
       end
 
       private def self.http_get_string(url : String, headers : HTTP::Headers? = nil) : String
+        assert_safe_url!(url)
         uri = URI.parse(url)
         client = HTTP::Client.new(uri)
         client.connect_timeout = DEFAULT_TIMEOUT

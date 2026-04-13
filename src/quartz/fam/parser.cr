@@ -3,10 +3,10 @@ module Quartz
     # A single entry parsed out of an application.fam file.
     # Only the fields we currently care about — more can be added as needed.
     struct Entry
-      getter kind : String           # "App" or "ExtApp"
+      getter kind : String # "App" or "ExtApp"
       getter name : String?
       getter appid : String?
-      getter apptype : String?       # APP | PLUGIN | SYSTEM | SERVICE | ...
+      getter apptype : String? # APP | PLUGIN | SYSTEM | SERVICE | ...
       getter entry_point : String?
       getter requires : Array(String)
       getter sources : Array(String)
@@ -181,7 +181,7 @@ module Quartz
             in_str = nil if c == in_str
           else
             case c
-            when '"', '\'' then in_str = c
+            when '"', '\''     then in_str = c
             when '(', '[', '{' then depth += 1
             when ')', ']', '}' then depth -= 1
             when '='
@@ -281,7 +281,6 @@ module Quartz
 
       private def read_balanced_paren(call_start : Int32 = 0) : String
         depth = 1
-        start = @pos
         buf = String::Builder.new
         in_str = nil
         while @pos < @source.size

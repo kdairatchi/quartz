@@ -94,7 +94,7 @@ module Quartz
         STDOUT.puts "no devices found"
         return 0
       end
-      port_w = devices.max_of { |d| d.port.size }
+      port_w = devices.max_of(&.port.size)
       port_w = 4 if port_w < 4
       STDOUT.puts "#{"PORT".ljust(port_w)}  NAME        SERIAL      VARIANT"
       devices.each do |d|
@@ -270,4 +270,3 @@ module Quartz
     end
   end
 end
-

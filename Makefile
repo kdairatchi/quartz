@@ -1,10 +1,15 @@
-.PHONY: spec lint build release
+.PHONY: spec lint flaw check build release
 
 spec:
 	crystal spec
 
 lint:
-	./bin/ameba || crystal run lib/ameba/bin/ameba.cr -- || true
+	./lib/ameba/bin/ameba src/ spec/
+
+flaw:
+	flaw scan . --baseline .flaw-baseline.json --fail-on high
+
+check: spec lint flaw
 
 build:
 	shards build --release

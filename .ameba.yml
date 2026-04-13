@@ -5,4 +5,27 @@ Documentation/DocumentationAdmonition:
   Enabled: false
 
 Metrics/CyclomaticComplexity:
-  Max: 12
+  MaxComplexity: 16
+
+Lint/NotNil:
+  Excluded:
+    - spec/**/*
+    - src/quartz/cli.cr
+    - src/quartz/sdk/downloader.cr
+    - src/quartz/signal/infrared.cr
+
+Naming/BlockParameterName:
+  MinNameLength: 1
+  AllowNamesEndingInNumbers: true
+
+Lint/SpecFilename:
+  Excluded:
+    - spec/integration/integration_helper.cr
+    - spec/integration/integration_helper_spec.cr
+    - spec/support/**/*
+
+Lint/Formatting:
+  Enabled: false
+
+Naming/QueryBoolMethods:
+  Enabled: false

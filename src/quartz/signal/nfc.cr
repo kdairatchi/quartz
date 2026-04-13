@@ -36,7 +36,7 @@ module Quartz
           if s = sak
             pairs << {"SAK", "%02X" % s}
           end
-          blocks.keys.sort.each do |idx|
+          blocks.keys.sort!.each do |idx|
             pairs << {"Block #{idx}", FFF.dump_hex(blocks[idx])}
           end
           pairs.concat(extra)

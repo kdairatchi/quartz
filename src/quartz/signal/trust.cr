@@ -29,7 +29,7 @@ module Quartz
       # Canonicalize a manifest (Hash with String keys/values) into bytes.
       # Keys are sorted; values are JSON-encoded. Deterministic and stable.
       def self.canonical_bytes(manifest : Hash(String, String)) : Bytes
-        sorted = manifest.keys.sort
+        sorted = manifest.keys.sort!
         io = IO::Memory.new
         sorted.each do |k|
           io << k << '\t' << manifest[k] << '\n'

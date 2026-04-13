@@ -3,13 +3,13 @@ require "./pb"
 module Quartz
   module RPC
     enum CommandStatus : UInt32
-      OK                                    =  0
-      ERROR                                 =  1
-      ERROR_DECODE                          =  2
-      ERROR_NOT_IMPLEMENTED                 =  3
-      ERROR_BUSY                            =  4
-      ERROR_CONTINUOUS_COMMAND_INTERRUPTED  = 14
-      ERROR_INVALID_PARAMETERS              = 15
+      OK                                   =  0
+      ERROR                                =  1
+      ERROR_DECODE                         =  2
+      ERROR_NOT_IMPLEMENTED                =  3
+      ERROR_BUSY                           =  4
+      ERROR_CONTINUOUS_COMMAND_INTERRUPTED = 14
+      ERROR_INVALID_PARAMETERS             = 15
     end
 
     module System
@@ -84,7 +84,7 @@ module Quartz
         @command_status : CommandStatus = CommandStatus::OK,
         @has_next : Bool = false,
         @system_ping_request : System::PingRequest? = nil,
-        @system_ping_response : System::PingResponse? = nil
+        @system_ping_response : System::PingResponse? = nil,
       )
       end
 

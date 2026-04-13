@@ -19,8 +19,8 @@ describe Quartz::Device::Enumerator do
       ports.should contain(File.join(tmp, "ttyACM0"))
       ports.should contain(File.join(tmp, "ttyACM1"))
       ports.should contain(File.join(tmp, "cu.usbmodem14201"))
-      ports.any? { |p| p.ends_with?("null") }.should be_false
-      ports.any? { |p| p.ends_with?("random-noise") }.should be_false
+      ports.any?(&.ends_with?("null")).should be_false
+      ports.any?(&.ends_with?("random-noise")).should be_false
     ensure
       Quartz::Device::Enumerator.dev_root = nil
       FileUtils.rm_rf(tmp)

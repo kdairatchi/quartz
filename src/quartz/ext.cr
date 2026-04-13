@@ -32,7 +32,7 @@ module Quartz
       if bucket.has_key?(name)
         raise DuplicateName.new("#{kind}/#{name} already registered")
       end
-      bucket[name] = ->{ T.name }
+      bucket[name] = -> { T.name }
       nbucket = @@names[kind] ||= {} of String => String
       nbucket[name] = T.name
       nil
@@ -48,7 +48,7 @@ module Quartz
 
     def list(kind : Symbol) : Array(String)
       bucket = @@registry[kind]?
-      bucket ? bucket.keys.sort : [] of String
+      bucket ? bucket.keys.sort! : [] of String
     end
 
     # Clears all registrations. Intended for tests.
@@ -67,7 +67,7 @@ module Quartz
         next nil if entry == "." || entry == ".."
         next nil unless entry.ends_with?(".cr")
         File.join(dir, entry)
-      end.sort
+      end.sort!
     end
   end
 end

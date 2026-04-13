@@ -10,7 +10,7 @@ describe Quartz::Signal::SubGhz do
     f.frequency.should eq 433_920_000_u32
     f.preset.should eq "FuriHalSubGhzPresetOok650Async"
     f.protocol.should eq "Princeton"
-    f.extra.find { |(k, _)| k == "Key" }.not_nil![1].should contain("AB CD EF")
+    f.extra.find! { |(k, _)| k == "Key" }[1].should contain("AB CD EF")
   end
 
   it "round-trips RAW .sub without losing fields" do

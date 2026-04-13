@@ -1,4 +1,4 @@
-require "./integration_helper"
+require "./integration_helper_spec"
 
 describe "integration: CLI" do
   it "exits 0 on --version" do

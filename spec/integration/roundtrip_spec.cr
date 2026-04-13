@@ -1,4 +1,4 @@
-require "./integration_helper"
+require "./integration_helper_spec"
 
 # Mock build driver: consumes an app dir containing application.fam,
 # parses it via Quartz::FAM::Parser, and emits a fake .fap file.

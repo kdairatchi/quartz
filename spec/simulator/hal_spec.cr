@@ -107,7 +107,8 @@ describe Quartz::Simulator::Storage do
     if d = s.try(&.tmpdir)
       begin
         FileUtils.rm_rf(d)
-      rescue
+      rescue ex
+        STDERR.puts "tmpdir cleanup failed: #{ex.message}"
       end
     end
   end

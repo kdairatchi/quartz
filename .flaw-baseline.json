@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "created_at": "2026-04-13 18:27:27 UTC",
+  "count": 9,
+  "entries": [
+    {
+      "rule_id": "FLAW103",
+      "file": "./src/quartz/ai/claude.cr",
+      "snippet": "raise NotImplementedError.new(\"Claude backend pending OAuth device flow\")"
+    },
+    {
+      "rule_id": "FLAW011",
+      "file": "./src/quartz/ai/ollama.cr",
+      "snippet": "res = HTTP::Client.post(\"#{@url}/api/generate\","
+    },
+    {
+      "rule_id": "FLAW103",
+      "file": "./src/quartz/device/enumerator.cr",
+      "snippet": "raise NotImplementedError.new(\"Windows device enumeration not implemented yet\")"
+    },
+    {
+      "rule_id": "FLAW103",
+      "file": "./src/quartz/transport/ble.cr",
+      "snippet": "raise NotImplementedError.new(\"BLE transport is not implemented yet\")"
+    },
+    {
+      "rule_id": "FLAW103",
+      "file": "./src/quartz/transport/ble.cr",
+      "snippet": "raise NotImplementedError.new(\"BLE transport is not implemented yet\")"
+    },
+    {
+      "rule_id": "FLAW103",
+      "file": "./src/quartz/transport/ble.cr",
+      "snippet": "raise NotImplementedError.new(\"BLE transport is not implemented yet\")"
+    },
+    {
+      "rule_id": "FLAW103",
+      "file": "./src/quartz/transport/ble.cr",
+      "snippet": "raise NotImplementedError.new(\"BLE transport is not implemented yet\")"
+    },
+    {
+      "rule_id": "FLAW011",
+      "file": "./src/quartz/sdk/downloader.cr",
+      "snippet": "client = HTTP::Client.new(uri)"
+    },
+    {
+      "rule_id": "FLAW011",
+      "file": "./src/quartz/sdk/downloader.cr",
+      "snippet": "client = HTTP::Client.new(uri)"
+    }
+  ]
+}

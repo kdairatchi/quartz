@@ -59,7 +59,7 @@ module Quartz
         when WIRE_LEN    then read_bytes(io)
         when 1_u8        then io.skip(8)
         when 5_u8        then io.skip(4)
-        else raise IO::Error.new("pb: unsupported wire type #{wire}")
+        else                  raise IO::Error.new("pb: unsupported wire type #{wire}")
         end
       end
     end

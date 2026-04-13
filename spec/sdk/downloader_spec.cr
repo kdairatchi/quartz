@@ -33,6 +33,7 @@ describe Quartz::SDK::Downloader do
     address = server.bind_tcp("127.0.0.1", 0)
     spawn { server.listen }
 
+    ENV["QUARTZ_SDK_HOSTS"] = "127.0.0.1"
     begin
       tmp = File.tempname("quartz-dl", ".bin")
       begin
@@ -45,6 +46,7 @@ describe Quartz::SDK::Downloader do
       end
     ensure
       server.close
+      ENV.delete("QUARTZ_SDK_HOSTS")
     end
   end
 

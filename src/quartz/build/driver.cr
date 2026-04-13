@@ -90,7 +90,8 @@ module Quartz
         when timeout(@timeout)
           begin
             process.terminate(graceful: false)
-          rescue
+          rescue ex
+            Quartz::Log.warn { "ufbt terminate after timeout failed: #{ex.message}" }
           end
           raise Quartz::Build::CompileFailed.new("ufbt timed out after #{@timeout.total_seconds.to_i}s")
         end
@@ -170,7 +171,8 @@ module Quartz
           end
         end
         nil
-      rescue
+      rescue ex
+        Quartz::Log.debug { "fam appid lookup failed: #{ex.message}" }
         nil
       end
 

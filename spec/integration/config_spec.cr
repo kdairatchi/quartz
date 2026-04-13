@@ -1,10 +1,10 @@
-require "./integration_helper"
+require "./integration_helper_spec"
 
 describe "integration: config precedence" do
   it "returns defaults when no file exists and no env set" do
     %w[QUARTZ_DEFAULT_PORT QUARTZ_DEFAULT_VARIANT QUARTZ_DEFAULT_CHANNEL
-       QUARTZ_AI_BACKEND QUARTZ_OLLAMA_URL QUARTZ_OLLAMA_MODEL
-       QUARTZ_SDK_CACHE].each { |k| ENV.delete(k) }
+      QUARTZ_AI_BACKEND QUARTZ_OLLAMA_URL QUARTZ_OLLAMA_MODEL
+      QUARTZ_SDK_CACHE].each { |k| ENV.delete(k) }
 
     path = File.tempname("quartz-cfg", ".yml")
     cfg = Quartz::Config.load(path)

@@ -175,7 +175,7 @@ module Quartz
       def draw_str(x : Int32, y : Int32, text : String) : Nil
         cx = x
         text.each_char do |ch|
-          glyph = FONT_5x7[ch.ord]? || FONT_5x7[0]
+          glyph = FONT_5X7[ch.ord]? || FONT_5X7[0]
           5.times do |col|
             byte = glyph[col]
             7.times do |row|
@@ -215,7 +215,7 @@ module Quartz
       # Lazy-loaded subset font. Only glyphs we care about — 0x20, digits,
       # uppercase letters, and a few punctuation chars. Everything else
       # renders as a filled block, which is fine for host tests.
-      FONT_5x7 = begin
+      FONT_5X7 = begin
         h = {} of Int32 => StaticArray(UInt8, 5)
         # space
         h[0x20] = StaticArray[0_u8, 0_u8, 0_u8, 0_u8, 0_u8]
