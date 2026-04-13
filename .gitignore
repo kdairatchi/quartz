@@ -3,7 +3,6 @@
 /.shards/
 *.dwarf
 /docs/
-shard.lock
 
 # toolchain
 /lib/
