@@ -29,6 +29,7 @@ require "./quartz/ai/claude"
 require "./quartz/signal"
 require "./quartz/sim"
 require "./quartz/ext"
+require "./quartz/tui"
 require "./quartz/cli"
 
 exit Quartz::CLI.run(ARGV) if PROGRAM_NAME.ends_with?("/quartz") || File.basename(PROGRAM_NAME) == "quartz"

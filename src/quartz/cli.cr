@@ -4,30 +4,11 @@ module Quartz
   module CLI
     extend self
 
-    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap]
+    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui]
 
     def run(argv = ARGV)
-      # Handle --version / --help before verbosity stripping so `-v` alone
-      # (no subcommand) still prints the version.
-      if argv.empty?
-        print_help(STDOUT)
-        return 0
-      end
-
-      case argv.first
-      when "--version"
-        puts Quartz::VERSION
-        return 0
-      when "-h", "--help"
-        print_help(STDOUT)
-        return 0
-      when "-v"
-        # Bareword `-v` as the only arg means --version (legacy). With more
-        # args following, it's a verbosity flag.
-        if argv.size == 1
-          puts Quartz::VERSION
-          return 0
-        end
+      if early = handle_early_flags(argv)
+        return early
       end
 
       verbosity = Quartz::CLI::Verbose.extract!(argv)
@@ -48,6 +29,7 @@ module Quartz
       when "build"   then cmd_build(argv)
       when "signal"  then cmd_signal(argv)
       when "sim"     then cmd_sim(argv)
+      when "tui"     then cmd_tui(argv)
       when "tap"
         STDOUT.puts "todo: #{sub}"
         0
@@ -55,6 +37,28 @@ module Quartz
         STDERR.puts "quartz: unknown subcommand: #{sub}"
         STDERR.puts "run `quartz --help` for usage"
         1
+      end
+    end
+
+    # Returns an exit code if argv matches a zero-subcommand top-level flag,
+    # otherwise nil (meaning: continue to normal dispatch).
+    private def handle_early_flags(argv) : Int32?
+      if argv.empty?
+        print_help(STDOUT)
+        return 0
+      end
+      case argv.first
+      when "--version"
+        puts Quartz::VERSION
+        0
+      when "-h", "--help"
+        print_help(STDOUT)
+        0
+      when "-v"
+        if argv.size == 1
+          puts Quartz::VERSION
+          0
+        end
       end
     end
 
@@ -246,6 +250,11 @@ module Quartz
         STDERR.puts "sim: unknown action: #{action}"
         1
       end
+    end
+
+    private def cmd_tui(argv)
+      _ = argv
+      Quartz::TUI.launch
     end
 
     private def cmd_rpc(argv)

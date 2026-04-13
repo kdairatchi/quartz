@@ -7,6 +7,10 @@ authors:
 description: |
   Crystal-native dev framework for Flipper Zero. Offline, scriptable, federated.
 
+homepage: https://github.com/kdairatchi/quartz
+repository: https://github.com/kdairatchi/quartz
+documentation: https://github.com/kdairatchi/quartz#readme
+
 targets:
   quartz:
     main: src/quartz.cr

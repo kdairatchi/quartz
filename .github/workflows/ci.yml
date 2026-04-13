@@ -6,12 +6,13 @@ on:
   pull_request:
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  check:
     strategy:
       fail-fast: false
       matrix:
-        crystal: [latest, nightly]
+        os: [ubuntu-latest, macos-latest]
+        crystal: ["1.19.1", "latest"]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: checkout
         uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
@@ -21,11 +22,35 @@ jobs:
         with:
           crystal: ${{ matrix.crystal }}
 
+      - name: cache shards
+        uses: actions/cache@0c907a75c2c80ebcb7f088228285e798b750cf8f # v4.2.1
+        with:
+          path: lib
+          key: ${{ runner.os }}-shards-${{ hashFiles('shard.lock', 'shard.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-shards-
+
       - name: shards install
         run: shards install
 
-      - name: crystal spec
-        run: crystal spec --error-on-warnings
+      - name: build ameba
+        run: make -C lib/ameba
 
-      - name: ameba
-        run: ./bin/ameba
+      - name: install flaw
+        shell: bash
+        run: |
+          set -euo pipefail
+          FLAW_REPO="https://github.com/kdairatchi/flaw"
+          TMP="$(mktemp -d)"
+          if ! git clone --depth 1 "$FLAW_REPO" "$TMP/flaw"; then
+            echo "flaw source clone failed" >&2
+            exit 1
+          fi
+          cd "$TMP/flaw"
+          shards install
+          shards build --release
+          install -m 0755 bin/flaw /usr/local/bin/flaw || sudo install -m 0755 bin/flaw /usr/local/bin/flaw
+          flaw version || flaw --version || true
+
+      - name: make check
+        run: make check
