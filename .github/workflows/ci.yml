@@ -15,7 +15,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: checkout
-        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
       - name: install crystal
         uses: crystal-lang/install-crystal@3a1f973b059aa96b86ada50ea29cd86b328bc0ee # v1.9.2
@@ -23,7 +23,7 @@ jobs:
           crystal: ${{ matrix.crystal }}
 
       - name: cache shards
-        uses: actions/cache@0c907a75c2c80ebcb7f088228285e798b750cf8f # v4.2.1
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: lib
           key: ${{ runner.os }}-shards-${{ hashFiles('shard.lock', 'shard.yml') }}
@@ -31,10 +31,14 @@ jobs:
             ${{ runner.os }}-shards-
 
       - name: shards install
-        run: shards install
+        run: shards install --development || shards install
 
       - name: build ameba
-        run: make -C lib/ameba
+        run: |
+          if [ ! -d lib/ameba ]; then
+            git clone --depth 1 --branch v1.6.4 https://github.com/crystal-ameba/ameba.git lib/ameba
+          fi
+          make -C lib/ameba bin/ameba
 
       - name: install flaw
         shell: bash
