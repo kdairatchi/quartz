@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
 
       - name: install crystal
-        uses: crystal-lang/install-crystal@7457cefc5e48acf9f93c5a3029bc1afaf04b3edb # v1.8.2
+        uses: crystal-lang/install-crystal@3a1f973b059aa96b86ada50ea29cd86b328bc0ee # v1.9.2
         with:
           crystal: "1.19.1"
 
