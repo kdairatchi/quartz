@@ -1,0 +1,8 @@
+Style/Documentation:
+  Enabled: false
+
+Documentation/DocumentationAdmonition:
+  Enabled: false
+
+Metrics/CyclomaticComplexity:
+  Max: 12

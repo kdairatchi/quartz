@@ -1,0 +1,23 @@
+name: quartz
+version: 0.1.0
+
+authors:
+  - kdairatchi <96064915+kdairatchi@users.noreply.github.com>
+
+description: |
+  Crystal-native dev framework for Flipper Zero. Offline, scriptable, federated.
+
+targets:
+  quartz:
+    main: src/quartz.cr
+
+crystal: ">= 1.19.1"
+
+license: MIT
+
+dependencies: {}
+
+dev_dependencies:
+  ameba:
+    github: crystal-ameba/ameba
+    version: ~> 1.6
