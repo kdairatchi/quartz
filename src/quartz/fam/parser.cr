@@ -33,6 +33,29 @@ module Quartz
         @pos = 0
       end
 
+      # Computes (line, column) — both 1-based — for a 0-based byte offset.
+      private def location_of(offset : Int32) : {Int32, Int32}
+        line = 1
+        col = 1
+        i = 0
+        capped = offset > @source.size ? @source.size : offset
+        while i < capped
+          if @source[i] == '\n'
+            line += 1
+            col = 1
+          else
+            col += 1
+          end
+          i += 1
+        end
+        {line, col}
+      end
+
+      private def raise_at(offset : Int32, message : String)
+        l, c = location_of(offset)
+        raise Quartz::FAM::ParseError.new(message, l, c)
+      end
+
       def parse : Array(Entry)
         entries = [] of Entry
         while @pos < @source.size
@@ -48,11 +71,12 @@ module Quartz
           end
 
           if matched
+            call_start = @pos
             @pos += matched.size
             skip_ws
             if @pos < @source.size && @source[@pos] == '('
               @pos += 1
-              body = read_balanced_paren
+              body = read_balanced_paren(call_start)
               entries << build_entry(matched, body)
             end
           else
@@ -255,8 +279,9 @@ module Quartz
         true
       end
 
-      private def read_balanced_paren : String
+      private def read_balanced_paren(call_start : Int32 = 0) : String
         depth = 1
+        start = @pos
         buf = String::Builder.new
         in_str = nil
         while @pos < @source.size
@@ -295,7 +320,7 @@ module Quartz
           end
           @pos += 1
         end
-        buf.to_s
+        raise_at(call_start, "unterminated call: missing ')'")
       end
 
       private def skip_ws

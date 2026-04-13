@@ -6,6 +6,7 @@ Small, runnable examples. Each demonstrates exactly one thing.
 |----------------|-----------------------------------------------------------------------|
 | `hello-fap/`   | Minimal Flipper Zero external app (FAP): `application.fam` + `hello.c` printing "Hello from quartz" to the canvas. Build with `ufbt` (or `quartz build` once Phase 2 lands). |
 | `signal-dump/` | Crystal script that parses a `.sub` / `.nfc` / `.ir` / `.ibtn` / `.rfid` file, prints the fields, runs a parse→dump→reparse round-trip, and prints the content id. |
+| `sim-counter/` | Counter app written against the Crystal-DSL host simulator (`Quartz::Simulator::App`): OK increments and pulses the LED, Back exits. Sketches FAP shape before C port. |
 
 ## signal parsers: data only
 

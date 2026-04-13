@@ -22,12 +22,49 @@ Requires Crystal `>= 1.19.1`.
 ## Quick start
 
 ```sh
-quartz connect /dev/ttyACM0                # attach to a device over serial
-quartz rpc ping                            # protobuf ping (Phase 1)
-quartz repl                                # interactive session
-quartz build ./my-app --variant momentum   # compile a FAP (Phase 2, wraps ufbt)
-quartz sim ./my-app                        # run under a furi-HAL shim (Phase 3)
+quartz devices                             # list attached Flipper devices
+quartz rpc ping [port]                     # protobuf ping round-trip (works)
+quartz build ./my-app --variant momentum   # compile a FAP via ufbt wrap (works)
+quartz signal info ./foo.sub               # parse a .sub/.nfc/.ir/.ibtn/.rfid file
+quartz signal id   ./foo.sub               # print canonical content id (q1:sha256…)
+quartz connect /dev/ttyACM0                # attach to a device (planned — stub)
+quartz repl                                # interactive session       (planned — stub)
+quartz init ./my-app                       # scaffold a new FAP        (planned — stub)
+quartz sim  run ./my-app                   # host-side furi-HAL simulator (Crystal-DSL today)
+quartz tap  …                              # federated signal taps     (planned — Phase 4)
 ```
+
+All CLI subcommands: `init connect repl devices build rpc sim signal tap`.
+Current status per subcommand is tracked in [ROADMAP.md](ROADMAP.md) and
+[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).
+
+## Host-side simulator (`quartz sim`)
+
+Phase 3 ships a furi-HAL simulator under `Quartz::Simulator` — a Crystal-native
+shim for GUI, input, storage, notification, and radio stubs. Use it to unit-test
+FAP-shaped app logic on your laptop, no device attached.
+
+```crystal
+require "quartz"
+
+app = Quartz::Simulator::App.new("counter") do |ctx, event|
+  ctx.gui.draw_str(8, 20, "HELLO")
+  ctx.exit! if event.try(&.key) == Quartz::Simulator::InputKey::Back
+end
+
+ctx = app.run([
+  Quartz::Simulator::InputEvent.new(
+    Quartz::Simulator::InputType::Press,
+    Quartz::Simulator::InputKey::Back,
+  ),
+])
+ctx.gui.screenshot # => 1024-byte Flipper-layout bitmap
+```
+
+See `examples/sim-counter/main.cr` for a working app with specs.
+
+The `quartz sim run <path>` CLI is a stub — loading compiled C FAPs lands in
+phase 3.1. Radio stubs (`subghz`, `nfc`, `ir`) record calls but never transmit.
 
 ## Configuration
 
@@ -62,10 +99,21 @@ quartz devices
 
 What works today:
 
-- Serial transport (raw I/O, unpolished)
+- Serial transport with termios raw-mode + VMIN/VTIME (`Quartz::Serial`)
 - Sim transport (in-memory, for tests)
+- BLE transport stub (interface only, raises NotImplementedError)
+- RPC: varint framing + protobuf envelope + `rpc ping` round-trip
+- SDK cache layout + `Variant` registry (stock / unleashed / momentum / roguemaster)
+- `quartz build` wraps `ufbt` and returns the emitted `.fap`
+- `application.fam` parser (tokenizer, no exec)
+- Signal parsers (DATA ONLY) for `.sub .nfc .ir .ibtn .rfid` + content id
+- `quartz devices` enumerates `/dev/ttyACM*` on Linux/macOS
+- Structured logging (`QUARTZ_LOG`, `-v`/`-vv`/`-vvv`), YAML config, env overrides
 - AI router with Ollama backend live, Claude stub
-- CLI subcommand table, specs, ameba lint
+- 61 specs green, ameba lint clean
+
+Subcommand stubs (print `todo` / `not yet implemented`): `init`, `connect`,
+`repl`, `sim`, `tap`.
 
 What's coming (see [ROADMAP.md](ROADMAP.md)):
 

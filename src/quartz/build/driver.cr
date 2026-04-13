@@ -17,15 +17,19 @@ module Quartz
     # Driver wraps the compile toolchain. Phase 2 shells out to ufbt;
     # later phases will invoke arm-none-eabi-gcc directly against a cached SDK.
     class Driver
+      DEFAULT_TIMEOUT = 600.seconds
+
       getter app_dir : Path
       getter variant : Quartz::SDK::Variant
       getter channel : String
       getter cache : Quartz::SDK::Cache
+      getter timeout : Time::Span
 
       def initialize(app_dir : Path | String,
                      @variant : Quartz::SDK::Variant = Quartz::SDK::Variant::Stock,
                      @channel : String = "release",
-                     cache : Quartz::SDK::Cache? = nil)
+                     cache : Quartz::SDK::Cache? = nil,
+                     @timeout : Time::Span = DEFAULT_TIMEOUT)
         @app_dir = app_dir.is_a?(Path) ? app_dir : Path[app_dir]
         @cache = cache || Quartz::SDK::Cache.new
       end
@@ -34,18 +38,69 @@ module Quartz
         ensure_app_dir!
         ensure_ufbt!
 
-        stdout = IO::Memory.new
-        stderr = IO::Memory.new
-        status = Process.run(
-          "ufbt",
-          ["build"],
+        args = ["build"]
+        args.unshift("--no-vscode") if ufbt_supports?("--no-vscode")
+
+        stderr_buf = String::Builder.new
+        stdout_buf = String::Builder.new
+
+        process = Process.new(
+          "ufbt", args,
           chdir: @app_dir.to_s,
-          output: stdout,
-          error: stderr,
+          output: Process::Redirect::Pipe,
+          error: Process::Redirect::Pipe,
         )
 
+        out_ch = Channel(Nil).new
+        err_ch = Channel(Nil).new
+
+        spawn do
+          begin
+            process.output.each_line do |line|
+              stdout_buf << line << '\n'
+              Quartz::Log.info { "ufbt: #{line}" }
+            end
+          rescue
+          ensure
+            out_ch.send(nil)
+          end
+        end
+
+        spawn do
+          begin
+            process.error.each_line do |line|
+              stderr_buf << line << '\n'
+              Quartz::Log.warn { "ufbt: #{line}" }
+            end
+          rescue
+          ensure
+            err_ch.send(nil)
+          end
+        end
+
+        done = Channel(Process::Status).new(1)
+        spawn do
+          status = process.wait
+          done.send(status)
+        end
+
+        status = select
+        when s = done.receive
+          s
+        when timeout(@timeout)
+          begin
+            process.terminate(graceful: false)
+          rescue
+          end
+          raise Quartz::Build::CompileFailed.new("ufbt timed out after #{@timeout.total_seconds.to_i}s")
+        end
+
+        out_ch.receive
+        err_ch.receive
+
         unless status.success?
-          raise Quartz::Build::CompileFailed.new(stderr.to_s.presence || stdout.to_s)
+          msg = stderr_buf.to_s.presence || stdout_buf.to_s
+          raise Quartz::Build::CompileFailed.new(msg)
         end
 
         fap = discover_fap
@@ -70,6 +125,23 @@ module Quartz
         Process.find_executable("ufbt") != nil
       end
 
+      @ufbt_help : String?
+
+      private def ufbt_help : String
+        @ufbt_help ||= begin
+          stdout_io = IO::Memory.new
+          stderr_io = IO::Memory.new
+          Process.run("ufbt", ["--help"], output: stdout_io, error: stderr_io)
+          stdout_io.to_s + "\n" + stderr_io.to_s
+        rescue
+          ""
+        end
+      end
+
+      private def ufbt_supports?(flag : String) : Bool
+        ufbt_help.includes?(flag)
+      end
+
       private def discover_fap : Path?
         dist = @app_dir / "dist"
         return nil unless Dir.exists?(dist.to_s)
@@ -78,8 +150,28 @@ module Quartz
           candidates << file if file.ends_with?(".fap")
         end
         return nil if candidates.empty?
+
+        if appid = parse_appid
+          preferred = candidates.find { |f| File.basename(f) == "#{appid}.fap" }
+          return Path[preferred] if preferred
+        end
+
         newest = candidates.max_by { |f| File.info(f).modification_time }
         Path[newest]
+      end
+
+      private def parse_appid : String?
+        fam_path = (@app_dir / "application.fam").to_s
+        return nil unless File.exists?(fam_path)
+        entries = Quartz::FAM::Parser.parse(File.read(fam_path))
+        entries.each do |e|
+          if id = e.appid
+            return id
+          end
+        end
+        nil
+      rescue
+        nil
       end
 
       private def walk(dir : String, &block : String -> Nil)

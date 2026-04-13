@@ -35,6 +35,17 @@ module Quartz
     end
   end
 
+  module FAM
+    class ParseError < Quartz::Error
+      getter line : Int32
+      getter column : Int32
+
+      def initialize(message : String, @line : Int32, @column : Int32)
+        super("#{message} (line #{@line}, column #{@column})")
+      end
+    end
+  end
+
   module Build
     class Error < Quartz::Error
     end

@@ -37,7 +37,7 @@ module Quartz
         dest = path_for(variant, channel)
         return dest if cached?(variant, channel)
 
-        FileUtils.mkdir_p(dest.to_s)
+        FileUtils.mkdir_p(dest.parent.to_s)
         download(variant, channel, dest)
         dest
       end
@@ -79,11 +79,7 @@ module Quartz
 
       # Hook for tests: subclasses may override to inject fake downloads.
       protected def download(variant : Variant, channel : String, dest : Path) : Nil
-        url = resolve_url(variant, channel)
-        raise Quartz::SDK::DownloadFailed.new(
-          "SDK download not yet implemented for variant=#{variant.metadata.name} channel=#{channel}; " \
-          "expected source: #{url}"
-        )
+        Quartz::SDK::Downloader.fetch(variant, channel, dest)
       end
 
       def resolve_url(variant : Variant, channel : String) : String

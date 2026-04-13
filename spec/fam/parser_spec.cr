@@ -63,6 +63,16 @@ describe Quartz::FAM::Parser do
     plug.icon.should eq "A_MyPlug_10x10"
   end
 
+  it "raises ParseError with line/column on unterminated call" do
+    src = "# header\nApp(\n    appid=\"oops\","
+    exc = expect_raises(Quartz::FAM::ParseError) do
+      Quartz::FAM::Parser.parse(src)
+    end
+    exc.line.should eq 2
+    exc.column.should eq 1
+    exc.message.not_nil!.should contain "line 2"
+  end
+
   it "ignores non-target top-level calls" do
     src = <<-FAM
       SomethingElse(name="x")

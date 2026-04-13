@@ -47,7 +47,8 @@ module Quartz
       when "rpc"     then cmd_rpc(argv)
       when "build"   then cmd_build(argv)
       when "signal"  then cmd_signal(argv)
-      when "sim", "tap"
+      when "sim"     then cmd_sim(argv)
+      when "tap"
         STDOUT.puts "todo: #{sub}"
         0
       else
@@ -225,6 +226,26 @@ module Quartz
     rescue ex : Quartz::SDK::Error
       STDERR.puts "sdk: #{ex.message}"
       1
+    end
+
+    private def cmd_sim(argv)
+      action = argv.shift?
+      case action
+      when nil, "-h", "--help"
+        STDOUT.puts "sim: usage: quartz sim run <path>"
+        STDOUT.puts "  run <path>  — (phase 3.1) load and simulate a C FAP on the host"
+        STDOUT.puts
+        STDOUT.puts "phase 3.0 only ships the Crystal-DSL simulator API."
+        STDOUT.puts "see examples/sim-counter for a working host-side app."
+        0
+      when "run"
+        STDOUT.puts "sim: Crystal DSL mode only; C FAP sim coming in phase 3.1"
+        STDOUT.puts "see examples/sim-counter for an embeddable host-side app"
+        0
+      else
+        STDERR.puts "sim: unknown action: #{action}"
+        1
+      end
     end
 
     private def cmd_rpc(argv)
