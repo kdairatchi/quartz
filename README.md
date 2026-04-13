@@ -1,56 +1,50 @@
 # quartz
 
-Crystal-native dev framework for Flipper Zero. Offline, scriptable, federated.
+Crystal-native dev framework for Flipper Zero.
 
-![ci](https://img.shields.io/badge/ci-pending-lightgrey)
-![crystal](https://img.shields.io/badge/crystal-%3E%3D1.19.1-black)
-![license](https://img.shields.io/badge/license-MIT-blue)
+## Why quartz?
 
-## install
+- **Offline-first.** No browser, no cloud, no account. Your device, your laptop, a serial cable.
+- **Crystal-native.** Single static binary, no Python runtime, no node_modules.
+- **Federated signal taps.** `.sig` bundles are designed to be shared between trusted peers, not uploaded to someone else's lab.
+- **Honest scope.** Phase 0 is scaffolding. Most subcommands print `todo` today. See ROADMAP.md.
 
-```sh
-shards add quartz
-```
-
-or clone and build:
+## Install
 
 ```sh
 git clone https://github.com/ProwlrBot/quartz && cd quartz
 shards install
-shards build quartz
+shards build quartz --release
 ```
 
-## usage
+Requires Crystal `>= 1.19.1`.
+
+## Quick start
 
 ```sh
-quartz init my-app                 # scaffold a Flipper app
 quartz connect /dev/ttyACM0        # attach to a device over serial
-quartz repl                        # interactive session against a connected Flipper
-quartz build ./my-app              # compile a .fap (todo)
-quartz sim ./my-app                # run under a furi-HAL shim (todo)
+quartz rpc ping                    # protobuf ping (Phase 1, in progress)
+quartz repl                        # interactive session
+quartz sim ./my-app                # run under a furi-HAL shim (Phase 3)
 ```
 
-## status
+## Status
 
-| area          | state                  |
-|---------------|------------------------|
-| serial io     | real, unpolished       |
-| BLE           | stub (raises)          |
-| sim transport | real (in-memory)       |
-| init/connect  | stubs, print status    |
-| build/rpc/sim | not wired              |
-| ai router     | ollama live, claude stub |
+What works today:
 
-quartz is in Phase 0: the layout, transport abstraction, and AI router are in
-place. Most subcommands print `todo`. See [ROADMAP.md](ROADMAP.md) for what
-lands next.
+- Serial transport (raw I/O, unpolished)
+- Sim transport (in-memory, for tests)
+- AI router with Ollama backend live, Claude stub
+- CLI subcommand table, specs, ameba lint
 
-## why
+What's coming (see [ROADMAP.md](ROADMAP.md)):
 
-lab.flipper.net is browser-bound and proprietary. quartz aims to give you the
-same iteration loop in a terminal, scriptable, with a transport layer that can
-grow federated taps later.
+- **Phase 1** — termios-correct serial + Flipper RPC protobuf (`quartz rpc ping` ~9h per docs/PROTOBUF_PLAN.md)
+- **Phase 2** — `quartz build` replaces `ufbt`
+- **Phase 3** — `quartz sim` against furi-HAL shim
+- **Phase 4** — signal capture/replay + federated `.sig` taps
+- **Phase 5** — TUI + editor extensions
 
-## license
+## License
 
 MIT. See [LICENSE](LICENSE).
