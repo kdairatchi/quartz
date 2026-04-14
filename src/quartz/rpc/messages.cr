@@ -124,6 +124,40 @@ module Quartz
         REPEAT  = 4
       end
 
+      struct StartScreenStreamRequest
+        def encode : Bytes
+          Bytes.empty
+        end
+      end
+
+      struct StopScreenStreamRequest
+        def encode : Bytes
+          Bytes.empty
+        end
+      end
+
+      struct ScreenFrame
+        property data : Bytes
+        property orientation : UInt32
+
+        def initialize(@data : Bytes = Bytes.empty, @orientation : UInt32 = 0_u32)
+        end
+
+        def self.decode(bytes : Bytes) : ScreenFrame
+          io = IO::Memory.new(bytes)
+          msg = ScreenFrame.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.data = PB.read_bytes(io)
+            when 2 then msg.orientation = Varint.read(io).to_u32
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
       struct SendInputEventRequest
         property key : InputKey
         property type : InputType
@@ -420,6 +454,9 @@ module Quartz
       FIELD_SYSTEM_REBOOT_REQUEST       = 31
       FIELD_SYSTEM_DEVICE_INFO_REQUEST  = 32
       FIELD_SYSTEM_DEVICE_INFO_RESPONSE = 33
+      FIELD_GUI_START_SCREEN_STREAM_REQUEST = 20
+      FIELD_GUI_STOP_SCREEN_STREAM_REQUEST  = 21
+      FIELD_GUI_SCREEN_FRAME                = 22
       FIELD_GUI_SEND_INPUT_EVENT_REQUEST = 23
       FIELD_STORAGE_LIST_REQUEST        = 7
       FIELD_STORAGE_LIST_RESPONSE       = 8
@@ -445,6 +482,9 @@ module Quartz
       property system_device_info_request : System::DeviceInfoRequest?
       property system_device_info_response : System::DeviceInfoResponse?
       property gui_send_input_event_request : Gui::SendInputEventRequest?
+      property gui_start_screen_stream_request : Gui::StartScreenStreamRequest?
+      property gui_stop_screen_stream_request : Gui::StopScreenStreamRequest?
+      property gui_screen_frame : Gui::ScreenFrame?
       property storage_list_request : Storage::ListRequest?
       property storage_list_response : Storage::ListResponse?
       property storage_info_request : Storage::InfoRequest?
@@ -470,6 +510,9 @@ module Quartz
         @system_device_info_request : System::DeviceInfoRequest? = nil,
         @system_device_info_response : System::DeviceInfoResponse? = nil,
         @gui_send_input_event_request : Gui::SendInputEventRequest? = nil,
+        @gui_start_screen_stream_request : Gui::StartScreenStreamRequest? = nil,
+        @gui_stop_screen_stream_request : Gui::StopScreenStreamRequest? = nil,
+        @gui_screen_frame : Gui::ScreenFrame? = nil,
         @storage_list_request : Storage::ListRequest? = nil,
         @storage_list_response : Storage::ListResponse? = nil,
         @storage_info_request : Storage::InfoRequest? = nil,
@@ -506,6 +549,12 @@ module Quartz
         end
         if r = @gui_send_input_event_request
           PB.write_message(io, FIELD_GUI_SEND_INPUT_EVENT_REQUEST, r.encode)
+        end
+        if r = @gui_start_screen_stream_request
+          PB.write_message(io, FIELD_GUI_START_SCREEN_STREAM_REQUEST, r.encode)
+        end
+        if r = @gui_stop_screen_stream_request
+          PB.write_message(io, FIELD_GUI_STOP_SCREEN_STREAM_REQUEST, r.encode)
         end
         if r = @storage_list_request
           PB.write_message(io, FIELD_STORAGE_LIST_REQUEST, r.encode)
@@ -552,6 +601,8 @@ module Quartz
             msg.system_ping_response = System::PingResponse.decode(PB.read_bytes(io))
           when FIELD_SYSTEM_DEVICE_INFO_RESPONSE
             msg.system_device_info_response = System::DeviceInfoResponse.decode(PB.read_bytes(io))
+          when FIELD_GUI_SCREEN_FRAME
+            msg.gui_screen_frame = Gui::ScreenFrame.decode(PB.read_bytes(io))
           when FIELD_STORAGE_LIST_RESPONSE
             msg.storage_list_response = Storage::ListResponse.decode(PB.read_bytes(io))
           when FIELD_STORAGE_INFO_RESPONSE

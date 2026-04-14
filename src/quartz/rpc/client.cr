@@ -181,6 +181,33 @@ module Quartz
         raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
       end
 
+      # Starts a screen stream; yields each ScreenFrame until the block
+      # raises, the transport errors, or stop_screen_stream is called.
+      def screen_stream(& : Gui::ScreenFrame ->) : Nil
+        start = Main.new(
+          command_id: next_id,
+          gui_start_screen_stream_request: Gui::StartScreenStreamRequest.new
+        )
+        Frame.write(@transport, start.encode)
+        # Firmware acks the start with an OK Main, then pushes ScreenFrame Mains.
+        loop do
+          reply = Main.decode(Frame.read(@transport))
+          if frame = reply.gui_screen_frame
+            yield frame
+          elsif reply.command_status != CommandStatus::OK
+            raise Error.new(reply.command_status)
+          end
+        end
+      end
+
+      def screen_stream_stop : Nil
+        req = Main.new(
+          command_id: next_id,
+          gui_stop_screen_stream_request: Gui::StopScreenStreamRequest.new
+        )
+        Frame.write(@transport, req.encode)
+      end
+
       def gui_send_input(key : Gui::InputKey, type : Gui::InputType) : Nil
         req = Main.new(
           command_id: next_id,

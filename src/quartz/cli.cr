@@ -586,6 +586,27 @@ module Quartz
           return 1
         end
         rpc_with_client(argv) { |c| c.storage_rename(old_path, new_path); STDOUT.puts "#{old_path} -> #{new_path}" }
+      when "screen"
+        return print_sub_help("rpc") if help_requested?(argv)
+        opts = parse_screen_opts(argv)
+        rpc_with_client(argv) do |c|
+          STDOUT.print "\e[?25l\e[2J\e[H"
+          frame_count = 0
+          start_time = Time.instant
+          begin
+            c.screen_stream do |frame|
+              fps = frame_count > 0 ? (frame_count / (Time.instant - start_time).total_seconds) : 0.0
+              STDOUT.print "\e[H"
+              STDOUT.puts render_screen_framed(frame.data, frame_count, fps, opts)
+              STDOUT.flush
+              frame_count += 1
+            end
+          rescue IO::Error | Quartz::RPC::Error
+          ensure
+            STDOUT.print "\e[?25h\e[0m"
+            STDERR.puts "screen: #{frame_count} frames in #{(Time.instant - start_time).total_seconds.round(1)}s"
+          end
+        end
       when "input"
         key_arg = argv.shift?
         # optional modifier: --long / --raw <type>
@@ -672,11 +693,140 @@ module Quartz
         STDERR.puts "  rm   <path> [-r]                 delete file or (with -r) directory"
         STDERR.puts "  mkdir <path>                     create directory"
         STDERR.puts "  mv   <old> <new>                 rename / move"
-        STDERR.puts "  input <up|down|left|right|ok|back> [press|release|short|long|repeat]"
+        STDERR.puts "  input <up|down|left|right|ok|back> [--long|--raw TYPE]"
         STDERR.puts "                                   inject a GUI button event"
+        STDERR.puts "  screen                           stream the Flipper screen as braille (Ctrl-C to stop)"
         STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
       end
+    end
+
+    STYLES = {
+      "orange"    => {fg: "\e[38;5;208m", border: "\e[38;5;244m", bg: ""},
+      "amber"     => {fg: "\e[38;5;214m", border: "\e[38;5;94m",  bg: ""},
+      "green"     => {fg: "\e[38;5;82m",  border: "\e[38;5;22m",  bg: ""},
+      "matrix"    => {fg: "\e[38;5;46m",  border: "\e[38;5;22m",  bg: "\e[48;5;232m"},
+      "cyan"      => {fg: "\e[38;5;51m",  border: "\e[38;5;31m",  bg: ""},
+      "cyberpunk" => {fg: "\e[38;5;201m", border: "\e[38;5;45m",  bg: ""},
+      "mono"      => {fg: "\e[97m",       border: "\e[38;5;240m", bg: ""},
+      "red"       => {fg: "\e[38;5;196m", border: "\e[38;5;88m",  bg: ""},
+    }
+
+    private def parse_screen_opts(argv : Array(String))
+      style = ENV["QUARTZ_SCREEN_STYLE"]? || "orange"
+      pixel = false
+      border = true
+      loop do
+        case argv.first?
+        when "--style"
+          argv.shift
+          style = argv.shift? || style
+        when "--pixel"
+          argv.shift
+          pixel = true
+        when "--no-border"
+          argv.shift
+          border = false
+        when "--styles"
+          argv.shift
+          STDOUT.puts "styles: #{STYLES.keys.join(", ")}"
+          exit 0
+        else
+          break
+        end
+      end
+      {style: style, pixel: pixel, border: border}
+    end
+
+    private def render_screen_framed(data : Bytes, frame_no : Int, fps : Float, opts) : String
+      palette = STYLES[opts[:style]]? || STYLES["orange"]
+      fg      = palette[:fg]
+      border  = palette[:border]
+      bg      = palette[:bg]
+      reset   = "\e[0m"
+
+      body = opts[:pixel] ? render_blocks(data) : render_braille(data)
+
+      lines = body.rstrip.lines
+      width = lines.first?.try(&.size) || 0
+      title = " flipper zero ── #{opts[:pixel] ? "128x64 px" : "64x16 braille"}  #{"%5.1f fps" % fps}  frame #{frame_no.to_s.rjust(6)}  style:#{opts[:style]} "
+      pad = width - title.size
+      pad = 0 if pad < 0
+      title = title[0, width] if pad == 0 && title.size > width
+
+      io = String::Builder.new
+      if opts[:border]
+        io << border << "╭" << "─" * width << "╮" << reset << '\n'
+        io << border << "│" << fg << bg << title << " " * pad << reset << border << "│" << reset << '\n'
+        io << border << "├" << "─" * width << "┤" << reset << '\n'
+      else
+        io << fg << title << " " * pad << reset << '\n'
+      end
+      lines.each do |line|
+        if opts[:border]
+          io << border << "│" << fg << bg << line << reset << border << "│" << reset << '\n'
+        else
+          io << fg << bg << line << reset << '\n'
+        end
+      end
+      if opts[:border]
+        io << border << "╰" << "─" * width << "╯" << reset << '\n'
+      end
+      io << border << " Ctrl-C to stop · --style " << STYLES.keys.join("|") << " --pixel --no-border" << reset
+      io.to_s
+    end
+
+    # 128x32 block render: each char shows two vertical pixels via ▀ (U+2580).
+    private def render_blocks(data : Bytes) : String
+      return "(empty)" if data.size < 1024
+      io = String::Builder.new
+      (0...32).each do |row|
+        (0...128).each do |x|
+          y_top    = row * 2
+          y_bot    = row * 2 + 1
+          top = (data[(y_top    >> 3) * 128 + x].to_u32 >> (y_top    & 7)) & 1
+          bot = (data[(y_bot    >> 3) * 128 + x].to_u32 >> (y_bot    & 7)) & 1
+          io << case {top, bot}
+                when {1_u32, 1_u32} then '█'
+                when {1_u32, 0_u32} then '▀'
+                when {0_u32, 1_u32} then '▄'
+                else                     ' '
+                end
+        end
+        io << '\n'
+      end
+      io.to_s
+    end
+
+    # Flipper canvas is 128x64 packed XBM: 8 pages of 8 vertical rows,
+    # one byte per column per page, LSB = top. Renders to 64x16 braille.
+    private def render_braille(data : Bytes) : String
+      return "(empty frame)" if data.size < 1024
+      # Braille dot bit mapping for (x_off, y_off) inside a 2x4 cell:
+      #   (0,0)=0 (1,0)=3
+      #   (0,1)=1 (1,1)=4
+      #   (0,2)=2 (1,2)=5
+      #   (0,3)=6 (1,3)=7
+      bits = {
+        {0, 0} => 0, {0, 1} => 1, {0, 2} => 2, {0, 3} => 6,
+        {1, 0} => 3, {1, 1} => 4, {1, 2} => 5, {1, 3} => 7,
+      }
+      io = String::Builder.new
+      (0...16).each do |row|
+        (0...64).each do |col|
+          v = 0_u32
+          bits.each do |(dx, dy), bit|
+            x = col * 2 + dx
+            y = row * 4 + dy
+            byte = data[(y >> 3) * 128 + x]
+            pixel = (byte.to_u32 >> (y & 7)) & 1
+            v |= (1_u32 << bit) if pixel == 1
+          end
+          io << (0x2800_u32 + v).chr
+        end
+        io << '\n'
+      end
+      io.to_s
     end
 
     private def human_bytes(n : UInt64) : String
