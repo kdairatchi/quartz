@@ -4,7 +4,7 @@ module Quartz
   module CLI
     extend self
 
-    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui macro]
+    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui macro agent]
 
     SUB_HELP = {
       "init"    => "scaffold a new Crystal FAP project",
@@ -18,6 +18,7 @@ module Quartz
       "tap"     => "passive signal capture (todo)",
       "tui"     => "launch the terminal UI",
       "macro"   => "record / replay RPC action sequences (YAML addons)",
+      "agent"   => "LLM agent that drives the Flipper toward a goal (ollama/claude)",
     }
 
     def run(argv = ARGV)
@@ -51,6 +52,7 @@ module Quartz
       when "sim"     then cmd_sim(argv)
       when "tui"     then cmd_tui(argv)
       when "macro"   then cmd_macro(argv)
+      when "agent"   then cmd_agent(argv)
       when "tap"
         STDOUT.puts "todo: #{sub}"
         0
@@ -477,6 +479,59 @@ module Quartz
     private def cmd_tui(argv)
       _ = argv
       Quartz::TUI.launch
+    end
+
+    private def cmd_agent(argv)
+      if argv.empty? || argv.first? == "--help" || argv.first? == "-h"
+        STDERR.puts "usage: quartz agent \"<goal>\" [--max-steps N] [--dry-run] [--backend ollama|claude] [port]"
+        STDERR.puts ""
+        STDERR.puts "Drives the Flipper toward <goal> by asking an LLM for one JSON action at a"
+        STDERR.puts "time and feeding screen/ls/info observations back. Tool surface is read-only"
+        STDERR.puts "plus input events — no write, delete, or reboot."
+        STDERR.puts ""
+        STDERR.puts "env: QUARTZ_AI (ollama|claude), QUARTZ_OLLAMA_MODEL, QUARTZ_AGENT_MAX_STEPS"
+        return argv.empty? ? 1 : 0
+      end
+      goal = argv.shift
+      max = Quartz::Agent::DEFAULT_MAX_STEPS
+      dry = false
+      backend = nil.as(String?)
+      loop do
+        case argv.first?
+        when "--max-steps"
+          argv.shift
+          max = (argv.shift? || "20").to_i
+        when "--dry-run"
+          argv.shift
+          dry = true
+        when "--backend"
+          argv.shift
+          backend = argv.shift?
+        else
+          break
+        end
+      end
+      opts = Quartz::Agent::Options.new(max_steps: max, dry_run: dry, backend: backend)
+      begin
+        if dry
+          # Dry-run doesn't need a live device; still needs an RPC client stub so
+          # tool calls at least validate. Use a throwaway serial if given; else
+          # fake it by short-circuiting.
+          if argv.empty?
+            STDERR.puts "agent --dry-run still needs a device port (or omit --dry-run) — exiting."
+            return 1
+          end
+        end
+        rpc_with_client(argv) do |c|
+          result = Quartz::Agent.run(c, goal, opts) { |line| STDOUT.puts line }
+          STDOUT.puts ""
+          STDOUT.puts "result: #{result}"
+        end
+        0
+      rescue ex : Quartz::Agent::Error
+        STDERR.puts "agent: #{ex.message}"
+        1
+      end
     end
 
     private def cmd_macro(argv)
