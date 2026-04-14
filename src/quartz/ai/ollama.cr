@@ -37,7 +37,15 @@ module Quartz
         res = HTTP::Client.post("#{@url}/api/generate",
           headers: HTTP::Headers{"Content-Type" => "application/json"},
           body: body)
-        raise IO::Error.new("ollama: #{res.status_code}") unless res.success?
+        unless res.success?
+          detail = begin
+            JSON.parse(res.body)["error"]?.try(&.as_s) || res.body
+          rescue
+            res.body
+          end
+          hint = res.status_code == 404 ? " — model '#{@model}' not found. Run: ollama list" : ""
+          raise IO::Error.new("ollama #{res.status_code}: #{detail}#{hint}")
+        end
         JSON.parse(res.body)["response"].as_s
       end
     end

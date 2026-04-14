@@ -531,6 +531,12 @@ module Quartz
       rescue ex : Quartz::Agent::Error
         STDERR.puts "agent: #{ex.message}"
         1
+      rescue ex : IO::Error
+        STDERR.puts "agent: #{ex.message}"
+        1
+      rescue ex : Quartz::AI::Ollama::UnsafeUrlError
+        STDERR.puts "agent: #{ex.message}"
+        1
       end
     end
 
