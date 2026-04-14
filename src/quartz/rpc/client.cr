@@ -122,6 +122,35 @@ module Quartz
         buf.to_slice
       end
 
+      # Writes a file to the device, chunking `data` into frames.
+      # All chunks except the last carry has_next=true and share one command_id.
+      def storage_write(path : String, data : Bytes, chunk : Int32 = 512) : Nil
+        cid = next_id
+        offset = 0
+        if data.empty?
+          req = Main.new(
+            command_id: cid,
+            storage_write_request: Storage::WriteRequest.new(path, Storage::File.new(data: Bytes.empty))
+          )
+          Frame.write(@transport, req.encode)
+        else
+          while offset < data.size
+            slice_end = {offset + chunk, data.size}.min
+            has_more = slice_end < data.size
+            part = data[offset, slice_end - offset]
+            req = Main.new(
+              command_id: cid,
+              has_next: has_more,
+              storage_write_request: Storage::WriteRequest.new(path, Storage::File.new(data: part))
+            )
+            Frame.write(@transport, req.encode)
+            offset = slice_end
+          end
+        end
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+      end
+
       def storage_delete(path : String, recursive : Bool = false) : Nil
         req = Main.new(
           command_id: next_id,

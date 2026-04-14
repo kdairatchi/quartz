@@ -239,6 +239,27 @@ module Quartz
         end
       end
 
+      struct WriteRequest
+        property path : String
+        property file : File
+
+        def initialize(@path : String = "", @file : File = File.new)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          # Encode File inline as a message (type/name/size/data).
+          file_io = IO::Memory.new
+          PB.write_uint32(file_io, 1, @file.type.value) if @file.type.value != 0
+          PB.write_bytes(file_io, 2, @file.name.to_slice) unless @file.name.empty?
+          PB.write_uint32(file_io, 3, @file.size) if @file.size != 0
+          PB.write_bytes(file_io, 4, @file.data) unless @file.data.empty?
+          PB.write_message(io, 2, file_io.to_slice.dup)
+          io.to_slice.dup
+        end
+      end
+
       struct DeleteRequest
         property path : String
         property recursive : Bool
@@ -369,6 +390,7 @@ module Quartz
       FIELD_STORAGE_LIST_RESPONSE       = 8
       FIELD_STORAGE_READ_REQUEST        = 9
       FIELD_STORAGE_READ_RESPONSE       = 10
+      FIELD_STORAGE_WRITE_REQUEST       = 11
       FIELD_STORAGE_DELETE_REQUEST      = 12
       FIELD_STORAGE_MKDIR_REQUEST       = 13
       FIELD_STORAGE_RENAME_REQUEST      = 30
@@ -397,6 +419,7 @@ module Quartz
       property storage_md5sum_response : Storage::Md5sumResponse?
       property storage_read_request : Storage::ReadRequest?
       property storage_read_response : Storage::ReadResponse?
+      property storage_write_request : Storage::WriteRequest?
       property storage_delete_request : Storage::DeleteRequest?
       property storage_mkdir_request : Storage::MkdirRequest?
       property storage_rename_request : Storage::RenameRequest?
@@ -420,6 +443,7 @@ module Quartz
         @storage_md5sum_response : Storage::Md5sumResponse? = nil,
         @storage_read_request : Storage::ReadRequest? = nil,
         @storage_read_response : Storage::ReadResponse? = nil,
+        @storage_write_request : Storage::WriteRequest? = nil,
         @storage_delete_request : Storage::DeleteRequest? = nil,
         @storage_mkdir_request : Storage::MkdirRequest? = nil,
         @storage_rename_request : Storage::RenameRequest? = nil,
@@ -457,6 +481,9 @@ module Quartz
         end
         if r = @storage_read_request
           PB.write_message(io, FIELD_STORAGE_READ_REQUEST, r.encode)
+        end
+        if r = @storage_write_request
+          PB.write_message(io, FIELD_STORAGE_WRITE_REQUEST, r.encode)
         end
         if r = @storage_delete_request
           PB.write_message(io, FIELD_STORAGE_DELETE_REQUEST, r.encode)

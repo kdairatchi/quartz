@@ -543,6 +543,22 @@ module Quartz
             STDOUT.write(data)
           end
         end
+      when "write"
+        path = argv.shift?
+        src = argv.shift?
+        unless path && src
+          STDERR.puts "rpc write: usage: quartz rpc write <device-path> <local-file> [port]"
+          return 1
+        end
+        unless ::File.exists?(src)
+          STDERR.puts "rpc write: local file not found: #{src}"
+          return 1
+        end
+        data = ::File.read(src).to_slice
+        rpc_with_client(argv) do |c|
+          c.storage_write(path, data)
+          STDOUT.puts "wrote #{data.size} bytes to #{path}"
+        end
       when "rm"
         path = argv.shift?
         unless path
@@ -590,6 +606,7 @@ module Quartz
         STDERR.puts "  stat <path>                      file type/size"
         STDERR.puts "  md5 <path>                       md5sum of a file"
         STDERR.puts "  read <path> [-o outfile]         read a file (to stdout or -o path)"
+        STDERR.puts "  write <device-path> <local>      upload a local file"
         STDERR.puts "  rm   <path> [-r]                 delete file or (with -r) directory"
         STDERR.puts "  mkdir <path>                     create directory"
         STDERR.puts "  mv   <old> <new>                 rename / move"
