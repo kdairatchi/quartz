@@ -8,8 +8,26 @@ module Quartz
       ERROR_DECODE                         =  2
       ERROR_NOT_IMPLEMENTED                =  3
       ERROR_BUSY                           =  4
+      ERROR_STORAGE_NOT_READY              =  5
+      ERROR_STORAGE_EXIST                  =  6
+      ERROR_STORAGE_NOT_EXIST              =  7
+      ERROR_STORAGE_INVALID_PARAMETER      =  8
+      ERROR_STORAGE_DENIED                 =  9
+      ERROR_STORAGE_INVALID_NAME           = 10
+      ERROR_STORAGE_INTERNAL               = 11
+      ERROR_STORAGE_NOT_IMPLEMENTED        = 12
+      ERROR_STORAGE_ALREADY_OPEN           = 13
       ERROR_CONTINUOUS_COMMAND_INTERRUPTED = 14
       ERROR_INVALID_PARAMETERS             = 15
+      ERROR_APP_CANT_START                 = 16
+      ERROR_APP_SYSTEM_LOCKED              = 17
+      ERROR_STORAGE_DIR_NOT_EMPTY          = 18
+      ERROR_VIRTUAL_DISPLAY_ALREADY_STARTED = 19
+      ERROR_VIRTUAL_DISPLAY_NOT_STARTED    = 20
+      ERROR_APP_NOT_RUNNING                = 21
+      ERROR_APP_CMD_ERROR                  = 22
+      ERROR_GPIO_MODE_INCORRECT            = 58
+      ERROR_GPIO_UNKNOWN_PIN_MODE          = 59
     end
 
     module System
@@ -39,6 +57,205 @@ module Quartz
         end
       end
 
+      struct RebootRequest
+        enum Mode : UInt32
+          OS     = 0
+          DFU    = 1
+          UPDATE = 2
+        end
+
+        property mode : Mode
+
+        def initialize(@mode : Mode = Mode::OS)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_uint32(io, 1, @mode.value)
+          io.to_slice.dup
+        end
+      end
+
+      struct DeviceInfoRequest
+        def encode : Bytes
+          Bytes.empty
+        end
+      end
+
+      struct DeviceInfoResponse
+        property key : String
+        property value : String
+
+        def initialize(@key : String = "", @value : String = "")
+        end
+
+        def self.decode(bytes : Bytes) : DeviceInfoResponse
+          io = IO::Memory.new(bytes)
+          msg = DeviceInfoResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.key = String.new(PB.read_bytes(io))
+            when 2 then msg.value = String.new(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+    end
+
+    module Storage
+      enum FileType : UInt32
+        FILE = 0
+        DIR  = 1
+      end
+
+      struct File
+        property type : FileType
+        property name : String
+        property size : UInt32
+
+        def initialize(@type : FileType = FileType::FILE, @name : String = "", @size : UInt32 = 0_u32)
+        end
+
+        def self.decode(bytes : Bytes) : File
+          io = IO::Memory.new(bytes)
+          msg = File.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.type = FileType.new(Varint.read(io).to_u32)
+            when 2 then msg.name = String.new(PB.read_bytes(io))
+            when 3 then msg.size = Varint.read(io).to_u32
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct ListRequest
+        property path : String
+        def initialize(@path : String = "/")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct InfoRequest
+        property path : String
+        def initialize(@path : String = "/ext")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct InfoResponse
+        property total_space : UInt64 = 0_u64
+        property free_space : UInt64 = 0_u64
+
+        def self.decode(bytes : Bytes) : InfoResponse
+          io = IO::Memory.new(bytes)
+          msg = InfoResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.total_space = Varint.read(io)
+            when 2 then msg.free_space = Varint.read(io)
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct StatRequest
+        property path : String
+        def initialize(@path : String = "")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct StatResponse
+        property file : File?
+
+        def self.decode(bytes : Bytes) : StatResponse
+          io = IO::Memory.new(bytes)
+          msg = StatResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.file = File.decode(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct Md5sumRequest
+        property path : String
+        def initialize(@path : String = "")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct Md5sumResponse
+        property md5sum : String = ""
+
+        def self.decode(bytes : Bytes) : Md5sumResponse
+          io = IO::Memory.new(bytes)
+          msg = Md5sumResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.md5sum = String.new(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct ListResponse
+        property files : Array(File) = [] of File
+
+        def self.decode(bytes : Bytes) : ListResponse
+          io = IO::Memory.new(bytes)
+          msg = ListResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.files << File.decode(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+    end
+
+    module System
       struct PingResponse
         property data : Bytes
 
@@ -70,14 +287,36 @@ module Quartz
     # encode writes whichever is set (caller sets exactly one).
     # Field numbers per vendor/proto/flipper.proto @ 1c84fa4.
     struct Main
-      FIELD_SYSTEM_PING_REQUEST  = 5
-      FIELD_SYSTEM_PING_RESPONSE = 6
+      FIELD_SYSTEM_PING_REQUEST         = 5
+      FIELD_SYSTEM_PING_RESPONSE        = 6
+      FIELD_SYSTEM_REBOOT_REQUEST       = 31
+      FIELD_SYSTEM_DEVICE_INFO_REQUEST  = 32
+      FIELD_SYSTEM_DEVICE_INFO_RESPONSE = 33
+      FIELD_STORAGE_LIST_REQUEST        = 7
+      FIELD_STORAGE_LIST_RESPONSE       = 8
+      FIELD_STORAGE_MD5SUM_REQUEST      = 14
+      FIELD_STORAGE_MD5SUM_RESPONSE     = 15
+      FIELD_STORAGE_STAT_REQUEST        = 24
+      FIELD_STORAGE_STAT_RESPONSE       = 25
+      FIELD_STORAGE_INFO_REQUEST        = 28
+      FIELD_STORAGE_INFO_RESPONSE       = 29
 
       property command_id : UInt32
       property command_status : CommandStatus
       property has_next : Bool
       property system_ping_request : System::PingRequest?
       property system_ping_response : System::PingResponse?
+      property system_reboot_request : System::RebootRequest?
+      property system_device_info_request : System::DeviceInfoRequest?
+      property system_device_info_response : System::DeviceInfoResponse?
+      property storage_list_request : Storage::ListRequest?
+      property storage_list_response : Storage::ListResponse?
+      property storage_info_request : Storage::InfoRequest?
+      property storage_info_response : Storage::InfoResponse?
+      property storage_stat_request : Storage::StatRequest?
+      property storage_stat_response : Storage::StatResponse?
+      property storage_md5sum_request : Storage::Md5sumRequest?
+      property storage_md5sum_response : Storage::Md5sumResponse?
 
       def initialize(
         @command_id : UInt32 = 0_u32,
@@ -85,6 +324,17 @@ module Quartz
         @has_next : Bool = false,
         @system_ping_request : System::PingRequest? = nil,
         @system_ping_response : System::PingResponse? = nil,
+        @system_reboot_request : System::RebootRequest? = nil,
+        @system_device_info_request : System::DeviceInfoRequest? = nil,
+        @system_device_info_response : System::DeviceInfoResponse? = nil,
+        @storage_list_request : Storage::ListRequest? = nil,
+        @storage_list_response : Storage::ListResponse? = nil,
+        @storage_info_request : Storage::InfoRequest? = nil,
+        @storage_info_response : Storage::InfoResponse? = nil,
+        @storage_stat_request : Storage::StatRequest? = nil,
+        @storage_stat_response : Storage::StatResponse? = nil,
+        @storage_md5sum_request : Storage::Md5sumRequest? = nil,
+        @storage_md5sum_response : Storage::Md5sumResponse? = nil,
       )
       end
 
@@ -98,6 +348,24 @@ module Quartz
         end
         if resp = @system_ping_response
           PB.write_message(io, FIELD_SYSTEM_PING_RESPONSE, resp.encode)
+        end
+        if r = @system_reboot_request
+          PB.write_message(io, FIELD_SYSTEM_REBOOT_REQUEST, r.encode)
+        end
+        if r = @system_device_info_request
+          PB.write_message(io, FIELD_SYSTEM_DEVICE_INFO_REQUEST, r.encode)
+        end
+        if r = @storage_list_request
+          PB.write_message(io, FIELD_STORAGE_LIST_REQUEST, r.encode)
+        end
+        if r = @storage_info_request
+          PB.write_message(io, FIELD_STORAGE_INFO_REQUEST, r.encode)
+        end
+        if r = @storage_stat_request
+          PB.write_message(io, FIELD_STORAGE_STAT_REQUEST, r.encode)
+        end
+        if r = @storage_md5sum_request
+          PB.write_message(io, FIELD_STORAGE_MD5SUM_REQUEST, r.encode)
         end
         io.to_slice.dup
       end
@@ -115,6 +383,16 @@ module Quartz
             msg.system_ping_request = System::PingRequest.decode(PB.read_bytes(io))
           when FIELD_SYSTEM_PING_RESPONSE
             msg.system_ping_response = System::PingResponse.decode(PB.read_bytes(io))
+          when FIELD_SYSTEM_DEVICE_INFO_RESPONSE
+            msg.system_device_info_response = System::DeviceInfoResponse.decode(PB.read_bytes(io))
+          when FIELD_STORAGE_LIST_RESPONSE
+            msg.storage_list_response = Storage::ListResponse.decode(PB.read_bytes(io))
+          when FIELD_STORAGE_INFO_RESPONSE
+            msg.storage_info_response = Storage::InfoResponse.decode(PB.read_bytes(io))
+          when FIELD_STORAGE_STAT_RESPONSE
+            msg.storage_stat_response = Storage::StatResponse.decode(PB.read_bytes(io))
+          when FIELD_STORAGE_MD5SUM_RESPONSE
+            msg.storage_md5sum_response = Storage::Md5sumResponse.decode(PB.read_bytes(io))
           else
             PB.skip(io, wire)
           end

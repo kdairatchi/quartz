@@ -33,9 +33,9 @@ module Quartz
 
       def handle_key(key : Symbol) : Nil
         case key
-        when :q        then @running = false
-        when :up       then devices.move_up
-        when :down     then devices.move_down
+        when :q    then @running = false
+        when :up   then devices.move_up
+        when :down then devices.move_down
         when :char_r, :char_R
           devices.refresh
           @status = "refreshed: #{devices.devices.size} device(s)"

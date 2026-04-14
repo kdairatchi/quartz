@@ -28,16 +28,16 @@ module Quartz
     # a real tty.
     class Screen
       # ANSI constants — kept in one place so specs can assert on them.
-      ESC           = "\e["
-      ENTER_ALT     = "\e[?1049h"
-      LEAVE_ALT     = "\e[?1049l"
-      HIDE_CURSOR   = "\e[?25l"
-      SHOW_CURSOR   = "\e[?25h"
-      CLEAR_SCREEN  = "\e[2J"
-      CURSOR_HOME   = "\e[H"
-      RESET_ATTR    = "\e[0m"
-      DEFAULT_ROWS  = 24
-      DEFAULT_COLS  = 80
+      ESC             = "\e["
+      ENTER_ALT       = "\e[?1049h"
+      LEAVE_ALT       = "\e[?1049l"
+      HIDE_CURSOR     = "\e[?25l"
+      SHOW_CURSOR     = "\e[?25h"
+      CLEAR_SCREEN    = "\e[2J"
+      CURSOR_HOME     = "\e[H"
+      RESET_ATTR      = "\e[0m"
+      DEFAULT_ROWS    = 24
+      DEFAULT_COLS    = 80
       READ_TIMEOUT_MS = 50
 
       getter io_out : IO

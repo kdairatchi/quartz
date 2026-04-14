@@ -1,4 +1,5 @@
 require "./spec_helper"
+require "file_utils"
 
 describe Quartz::CLI do
   it "returns 0 for --version" do
@@ -14,7 +15,13 @@ describe Quartz::CLI do
   end
 
   it "accepts init with a path" do
-    Quartz::CLI.run(["init", "tmpdir"]).should eq 0
+    dir = ::File.tempname("quartz-init")
+    begin
+      Quartz::CLI.run(["init", dir]).should eq 0
+      ::File.exists?(::File.join(dir, "application.fam")).should be_true
+    ensure
+      FileUtils.rm_rf(dir) if ::Dir.exists?(dir)
+    end
   end
 
   it "prints todo for unfinished subcommands" do

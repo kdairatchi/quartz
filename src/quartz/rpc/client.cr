@@ -34,6 +34,86 @@ module Quartz
         resp.data
       end
 
+      # Streams DeviceInfoResponse key/value pairs until has_next=false.
+      def device_info(& : String, String ->) : Nil
+        req = Main.new(
+          command_id: next_id,
+          system_device_info_request: System::DeviceInfoRequest.new
+        )
+        Frame.write(@transport, req.encode)
+        loop do
+          reply = Main.decode(Frame.read(@transport))
+          if reply.command_status != CommandStatus::OK
+            raise Error.new(reply.command_status)
+          end
+          if resp = reply.system_device_info_response
+            yield resp.key, resp.value
+          end
+          break unless reply.has_next
+        end
+      end
+
+      # Streams files under `path`. Yields each File entry across chunks
+      # until has_next=false.
+      def storage_list(path : String, & : Storage::File ->) : Nil
+        req = Main.new(
+          command_id: next_id,
+          storage_list_request: Storage::ListRequest.new(path)
+        )
+        Frame.write(@transport, req.encode)
+        loop do
+          reply = Main.decode(Frame.read(@transport))
+          if reply.command_status != CommandStatus::OK
+            raise Error.new(reply.command_status)
+          end
+          reply.storage_list_response.try(&.files.each { |f| yield f })
+          break unless reply.has_next
+        end
+      end
+
+      def storage_info(path : String) : Storage::InfoResponse
+        req = Main.new(
+          command_id: next_id,
+          storage_info_request: Storage::InfoRequest.new(path)
+        )
+        Frame.write(@transport, req.encode)
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+        reply.storage_info_response || raise Error.new(CommandStatus::ERROR_DECODE, "missing InfoResponse")
+      end
+
+      def storage_stat(path : String) : Storage::File
+        req = Main.new(
+          command_id: next_id,
+          storage_stat_request: Storage::StatRequest.new(path)
+        )
+        Frame.write(@transport, req.encode)
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+        f = reply.storage_stat_response.try(&.file)
+        f || raise Error.new(CommandStatus::ERROR_DECODE, "missing StatResponse.file")
+      end
+
+      def storage_md5(path : String) : String
+        req = Main.new(
+          command_id: next_id,
+          storage_md5sum_request: Storage::Md5sumRequest.new(path)
+        )
+        Frame.write(@transport, req.encode)
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+        reply.storage_md5sum_response.try(&.md5sum) || ""
+      end
+
+      # Fire-and-forget reboot; firmware does not reply.
+      def reboot(mode : System::RebootRequest::Mode = System::RebootRequest::Mode::OS) : Nil
+        req = Main.new(
+          command_id: next_id,
+          system_reboot_request: System::RebootRequest.new(mode)
+        )
+        Frame.write(@transport, req.encode)
+      end
+
       private def next_id : UInt32
         id = @next_id
         @next_id &+= 1_u32

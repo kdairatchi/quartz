@@ -6,6 +6,19 @@ module Quartz
 
     SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui]
 
+    SUB_HELP = {
+      "init"    => "scaffold a new Crystal FAP project",
+      "connect" => "attach to a Flipper over serial",
+      "repl"    => "interactive Flipper CLI shell",
+      "devices" => "list attached Flipper devices",
+      "build"   => "compile a FAP via ufbt",
+      "rpc"     => "speak protobuf RPC to a Flipper (ping)",
+      "sim"     => "host-side simulator (Crystal DSL, phase 3.0)",
+      "signal"  => "parse .sub/.nfc/.ir/.ibtn/.rfid files",
+      "tap"     => "passive signal capture (todo)",
+      "tui"     => "launch the terminal UI",
+    }
+
     def run(argv = ARGV)
       if early = handle_early_flags(argv)
         return early
@@ -20,6 +33,12 @@ module Quartz
       end
 
       sub = argv.shift
+      if sub == "help"
+        target = argv.first?
+        return print_sub_help(target) if target
+        print_help(STDOUT)
+        return 0
+      end
       case sub
       when "init"    then cmd_init(argv)
       when "connect" then cmd_connect(argv)
@@ -68,22 +87,223 @@ module Quartz
       io.puts "usage: quartz <subcommand> [options]"
       io.puts
       io.puts "subcommands:"
-      SUBCOMMANDS.each { |s| io.puts "  #{s}" }
+      w = SUBCOMMANDS.max_of(&.size)
+      SUBCOMMANDS.each { |s| io.puts "  #{s.ljust(w)}  #{SUB_HELP[s]? || ""}" }
       io.puts
       io.puts "flags:"
       io.puts "  -v, --version   print version"
       io.puts "  -h, --help      print this help"
+      io.puts
+      io.puts "run `quartz help <subcommand>` or `quartz <subcommand> --help` for details"
+    end
+
+    private def print_sub_help(sub : String) : Int32
+      unless SUBCOMMANDS.includes?(sub)
+        STDERR.puts "quartz: unknown subcommand: #{sub}"
+        return 1
+      end
+      case sub
+      when "rpc"
+        STDOUT.puts "usage: quartz rpc ping [port]"
+        STDOUT.puts
+        STDOUT.puts "  ping [port]   send an RPC ping and print the echoed payload"
+        STDOUT.puts "                default port: #{Quartz::Serial::DEFAULT_PATH}"
+        STDOUT.puts
+        STDOUT.puts "env:"
+        STDOUT.puts "  QUARTZ_RPC_DEBUG=1   print drain/wire bytes to stderr"
+        STDOUT.puts
+        STDOUT.puts "troubleshooting:"
+        STDOUT.puts "  - no /dev/ttyACM0? in WSL, run on the Windows host:"
+        STDOUT.puts "      usbipd bind --busid <id> --force"
+        STDOUT.puts "      usbipd attach --wsl --busid <id>"
+        STDOUT.puts "  - permission denied? `sudo chmod 666 /dev/ttyACM0` or add user to dialout"
+      when "signal"
+        STDOUT.puts "usage: quartz signal <info|id> <path>"
+        STDOUT.puts "  info <path>  parse a .sub/.nfc/.ir/.ibtn/.rfid and print fields"
+        STDOUT.puts "  id   <path>  print the canonical content id (q1:sha256…)"
+        STDOUT.puts
+        STDOUT.puts "note: signal parsers are DATA ONLY. replay/emit is gated for Phase 4."
+      when "build"
+        STDOUT.puts "usage: quartz build [dir] [--variant NAME] [--channel CH]"
+        STDOUT.puts "  --variant  stock|unleashed|momentum|roguemaster (default: stock)"
+        STDOUT.puts "  --channel  release|rc|dev (default: release)"
+      when "sim"
+        STDOUT.puts "usage: quartz sim run <path>"
+        STDOUT.puts "  run <path>   (phase 3.1) load and simulate a C FAP on the host"
+        STDOUT.puts
+        STDOUT.puts "phase 3.0 ships the Crystal-DSL simulator API only."
+        STDOUT.puts "see examples/sim-counter for a working host-side app."
+      when "devices"
+        STDOUT.puts "usage: quartz devices"
+        STDOUT.puts "  list attached Flipper devices (USB serial enumeration)"
+      when "connect"
+        STDOUT.puts "usage: quartz connect [port]   (default: /dev/ttyACM0)"
+      when "init"
+        STDOUT.puts "usage: quartz init [dir]   (default: .)"
+      when "tui"
+        STDOUT.puts "usage: quartz tui   launch the terminal UI"
+      when "repl"
+        STDOUT.puts "usage: quartz repl   interactive Flipper CLI (not yet implemented)"
+      when "tap"
+        STDOUT.puts "usage: quartz tap    passive signal capture (not yet implemented)"
+      end
+      0
+    end
+
+    private def help_requested?(argv) : Bool
+      argv.any? { |a| a == "-h" || a == "--help" }
     end
 
     private def cmd_init(argv)
+      return print_sub_help("init") if help_requested?(argv)
       dir = argv.first? || "."
-      STDOUT.puts "init: not yet implemented (would scaffold app at #{dir})"
+      Dir.mkdir_p(dir)
+      abs = ::File.expand_path(dir)
+      appid = ::File.basename(abs).gsub(/[^a-z0-9_]/i, "_").downcase
+      appid = "quartz_app" if appid.empty?
+      name = appid.split('_').map(&.capitalize).join(' ')
+
+      fam_path = ::File.join(dir, "application.fam")
+      main_path = ::File.join(dir, "main.c")
+      readme_path = ::File.join(dir, "README.md")
+
+      if ::File.exists?(fam_path)
+        STDERR.puts "init: refusing to overwrite #{fam_path}"
+        return 1
+      end
+
+      ::File.write(fam_path, <<-FAM)
+      App(
+          appid="#{appid}",
+          name="#{name}",
+          apptype=FlipperAppType.EXTERNAL,
+          entry_point="#{appid}_main",
+          stack_size=1 * 1024,
+          fap_category="Misc",
+          fap_icon_assets="",
+          fap_author="kdairatchi",
+          fap_version="0.1",
+          fap_description="Scaffolded by quartz init.",
+      )
+      FAM
+
+      ::File.write(main_path, <<-C)
+      #include <furi.h>
+      #include <gui/gui.h>
+      #include <input/input.h>
+
+      typedef struct {
+          FuriMessageQueue* input_queue;
+      } #{name.gsub(' ', "")}App;
+
+      static void app_draw(Canvas* canvas, void* ctx) {
+          UNUSED(ctx);
+          canvas_clear(canvas);
+          canvas_set_font(canvas, FontPrimary);
+          canvas_draw_str_aligned(canvas, 64, 24, AlignCenter, AlignCenter, "#{name}");
+          canvas_set_font(canvas, FontSecondary);
+          canvas_draw_str_aligned(canvas, 64, 44, AlignCenter, AlignCenter, "press back to exit");
+      }
+
+      static void app_input(InputEvent* event, void* ctx) {
+          FuriMessageQueue* q = ((#{name.gsub(' ', "")}App*)ctx)->input_queue;
+          furi_message_queue_put(q, event, FuriWaitForever);
+      }
+
+      int32_t #{appid}_main(void* p) {
+          UNUSED(p);
+          #{name.gsub(' ', "")}App app = { .input_queue = furi_message_queue_alloc(8, sizeof(InputEvent)) };
+          ViewPort* vp = view_port_alloc();
+          view_port_draw_callback_set(vp, app_draw, &app);
+          view_port_input_callback_set(vp, app_input, &app);
+          Gui* gui = furi_record_open(RECORD_GUI);
+          gui_add_view_port(gui, vp, GuiLayerFullscreen);
+          InputEvent ev;
+          for(;;) {
+              if(furi_message_queue_get(app.input_queue, &ev, FuriWaitForever) != FuriStatusOk) continue;
+              if(ev.type == InputTypePress && ev.key == InputKeyBack) break;
+          }
+          view_port_enabled_set(vp, false);
+          gui_remove_view_port(gui, vp);
+          view_port_free(vp);
+          furi_record_close(RECORD_GUI);
+          furi_message_queue_free(app.input_queue);
+          return 0;
+      }
+      C
+
+      unless ::File.exists?(readme_path)
+        ::File.write(readme_path, "# #{name}\n\nBuild: `quartz build #{dir}`\n")
+      end
+
+      STDOUT.puts "init: scaffolded #{appid} at #{abs}"
+      STDOUT.puts "  #{fam_path}"
+      STDOUT.puts "  #{main_path}"
+      STDOUT.puts "  #{readme_path}"
+      STDOUT.puts "next: quartz build #{dir}"
       0
     end
 
     private def cmd_connect(argv)
-      port = argv.first? || "/dev/ttyACM0"
-      STDOUT.puts "connect: not yet implemented (would attach to #{port})"
+      return print_sub_help("connect") if help_requested?(argv)
+      port = argv.first? || Quartz::Serial::DEFAULT_PATH
+      unless ::File.exists?(port)
+        STDERR.puts "connect: port not found: #{port}"
+        STDERR.puts "hint: `quartz devices` to list, or re-attach via usbipd."
+        return 2
+      end
+
+      transport = Quartz::Serial.new(port)
+      transport.open
+      serial_io = transport.@io.not_nil!
+
+      saved = uninitialized LibC::Termios
+      tty = STDIN.tty?
+      if tty
+        LibC.tcgetattr(0, pointerof(saved))
+        raw = saved
+        raw.c_iflag &= ~(LibC::IGNBRK | LibC::BRKINT | LibC::PARMRK |
+                         LibC::ISTRIP | LibC::INLCR | LibC::IGNCR |
+                         LibC::ICRNL | LibC::IXON)
+        raw.c_lflag &= ~(LibC::ECHO | LibC::ECHONL | LibC::ICANON |
+                         LibC::ISIG | LibC::IEXTEN)
+        LibC.tcsetattr(0, LibC::TCSANOW, pointerof(raw))
+      end
+
+      STDERR.puts "[connect] #{port} — press Ctrl-] to exit"
+      STDERR.flush
+      done = Channel(Nil).new
+
+      spawn do
+        buf = Bytes.new(512)
+        loop do
+          n = serial_io.read(buf)
+          break if n == 0
+          STDOUT.write(buf[0, n])
+          STDOUT.flush
+        end
+      rescue
+      ensure
+        done.send(nil) rescue nil
+      end
+
+      begin
+        buf = Bytes.new(128)
+        loop do
+          n = STDIN.read(buf)
+          break if n == 0
+          if buf[0, n].includes?(0x1d_u8) # Ctrl-]
+            idx = buf[0, n].index(0x1d_u8).not_nil!
+            transport.write(buf[0, idx]) if idx > 0
+            break
+          end
+          transport.write(buf[0, n])
+        end
+      ensure
+        transport.close
+        LibC.tcsetattr(0, LibC::TCSANOW, pointerof(saved)) if tty
+        STDERR.puts "\n[connect] closed"
+      end
       0
     end
 
@@ -258,33 +478,114 @@ module Quartz
     end
 
     private def cmd_rpc(argv)
+      return print_sub_help("rpc") if help_requested?(argv)
       action = argv.shift?
       case action
-      when "ping"
-        port = argv.first? || Quartz::Serial::DEFAULT_PATH
-        debug = ENV["QUARTZ_RPC_DEBUG"]? == "1"
-        transport = Quartz::Serial.new(port)
-        transport.open
-        begin
-          # Flipper boots in interactive CLI mode; transition to RPC framing.
-          transport.drain(200.milliseconds)
-          transport.write("\r".to_slice)
-          banner1 = transport.drain(300.milliseconds)
-          STDERR.puts "[drain1] #{banner1.size}b" if debug
-          transport.write("start_rpc_session\r".to_slice)
-          banner2 = transport.drain(1000.milliseconds)
-          STDERR.puts "[drain2] #{banner2.size}b" if debug
-
-          client = Quartz::RPC::Client.new(transport)
-          echoed = client.ping
-          STDOUT.puts echoed.hexstring
-          0
-        ensure
-          transport.close
+      when "ping"   then rpc_with_client(argv) { |c| STDOUT.puts c.ping.hexstring }
+      when "info"   then rpc_with_client(argv) { |c| c.device_info { |k, v| STDOUT.puts "#{k}: #{v}" } }
+      when "ls"
+        path = argv.shift? || "/ext"
+        rpc_with_client(argv) do |c|
+          c.storage_list(path) do |f|
+            kind = f.type.dir? ? "DIR " : "FILE"
+            STDOUT.puts "#{kind}  #{f.size.to_s.rjust(10)}  #{f.name}"
+          end
         end
+      when "df"
+        path = argv.shift? || "/ext"
+        rpc_with_client(argv) do |c|
+          r = c.storage_info(path)
+          used = r.total_space - r.free_space
+          pct = r.total_space > 0 ? (used * 100 // r.total_space) : 0
+          STDOUT.puts "path:   #{path}"
+          STDOUT.puts "total:  #{human_bytes(r.total_space)}"
+          STDOUT.puts "free:   #{human_bytes(r.free_space)}"
+          STDOUT.puts "used:   #{human_bytes(used)} (#{pct}%)"
+        end
+      when "stat"
+        path = argv.shift?
+        unless path
+          STDERR.puts "rpc stat: missing path"
+          return 1
+        end
+        rpc_with_client(argv) do |c|
+          f = c.storage_stat(path)
+          name = f.name.empty? ? ::File.basename(path) : f.name
+          STDOUT.puts "path:  #{path}"
+          STDOUT.puts "name:  #{name}"
+          STDOUT.puts "type:  #{f.type.to_s.downcase}"
+          STDOUT.puts "size:  #{f.size}"
+        end
+      when "md5"
+        path = argv.shift?
+        unless path
+          STDERR.puts "rpc md5: missing path"
+          return 1
+        end
+        rpc_with_client(argv) { |c| STDOUT.puts c.storage_md5(path) }
+      when "reboot"
+        mode_arg = argv.shift? || "os"
+        mode = case mode_arg.downcase
+               when "os"     then Quartz::RPC::System::RebootRequest::Mode::OS
+               when "dfu"    then Quartz::RPC::System::RebootRequest::Mode::DFU
+               when "update" then Quartz::RPC::System::RebootRequest::Mode::UPDATE
+               else
+                 STDERR.puts "rpc reboot: unknown mode '#{mode_arg}' (os|dfu|update)"
+                 return 1
+               end
+        rpc_with_client(argv) { |c| c.reboot(mode); STDOUT.puts "reboot: #{mode.to_s.downcase}" }
       else
-        STDERR.puts "rpc: usage: quartz rpc ping [port]"
+        STDERR.puts "rpc: usage: quartz rpc <ping|info|ls|df|stat|md5|reboot> [args] [port]"
+        STDERR.puts "  ping                             echo round-trip"
+        STDERR.puts "  info                             device_info key/value stream"
+        STDERR.puts "  ls [path]                        list files (default /ext)"
+        STDERR.puts "  df [path]                        storage free/total (default /ext)"
+        STDERR.puts "  stat <path>                      file type/size"
+        STDERR.puts "  md5 <path>                       md5sum of a file"
+        STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
+      end
+    end
+
+    private def human_bytes(n : UInt64) : String
+      units = %w[B KiB MiB GiB TiB]
+      v = n.to_f64
+      i = 0
+      while v >= 1024.0 && i < units.size - 1
+        v /= 1024.0
+        i += 1
+      end
+      i == 0 ? "#{n} B" : "%.1f %s" % [v, units[i]]
+    end
+
+    private def rpc_with_client(argv, &)
+      port = argv.first? || Quartz::Serial::DEFAULT_PATH
+      unless ::File.exists?(port)
+        STDERR.puts "rpc: port not found: #{port}"
+        STDERR.puts "hint: run `quartz devices` to list attached Flippers,"
+        STDERR.puts "      or re-attach via `usbipd attach --wsl --busid <id>` on the Windows host."
+        return 2
+      end
+      debug = ENV["QUARTZ_RPC_DEBUG"]? == "1"
+      transport = Quartz::Serial.new(port)
+      transport.open
+      begin
+        transport.drain(200.milliseconds)
+        transport.write("\r".to_slice)
+        banner1 = transport.drain(300.milliseconds)
+        STDERR.puts "[drain1] #{banner1.size}b" if debug
+        transport.write("start_rpc_session\r".to_slice)
+        banner2 = transport.drain(1000.milliseconds)
+        STDERR.puts "[drain2] #{banner2.size}b" if debug
+
+        client = Quartz::RPC::Client.new(transport)
+        yield client
+        0
+      rescue ex : Quartz::RPC::Error
+        STDERR.puts "rpc: #{ex.status} (#{ex.status.value})"
+        1
+      ensure
+        transport.close
       end
     end
   end
