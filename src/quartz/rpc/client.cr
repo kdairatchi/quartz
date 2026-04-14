@@ -105,6 +105,53 @@ module Quartz
         reply.storage_md5sum_response.try(&.md5sum) || ""
       end
 
+      # Reads a file; firmware may stream chunks via has_next. Concatenates data.
+      def storage_read(path : String) : Bytes
+        req = Main.new(
+          command_id: next_id,
+          storage_read_request: Storage::ReadRequest.new(path)
+        )
+        Frame.write(@transport, req.encode)
+        buf = IO::Memory.new
+        loop do
+          reply = Main.decode(Frame.read(@transport))
+          raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+          reply.storage_read_response.try(&.file).try { |f| buf.write(f.data) }
+          break unless reply.has_next
+        end
+        buf.to_slice
+      end
+
+      def storage_delete(path : String, recursive : Bool = false) : Nil
+        req = Main.new(
+          command_id: next_id,
+          storage_delete_request: Storage::DeleteRequest.new(path, recursive)
+        )
+        expect_ok(req)
+      end
+
+      def storage_mkdir(path : String) : Nil
+        req = Main.new(
+          command_id: next_id,
+          storage_mkdir_request: Storage::MkdirRequest.new(path)
+        )
+        expect_ok(req)
+      end
+
+      def storage_rename(old_path : String, new_path : String) : Nil
+        req = Main.new(
+          command_id: next_id,
+          storage_rename_request: Storage::RenameRequest.new(old_path, new_path)
+        )
+        expect_ok(req)
+      end
+
+      private def expect_ok(req : Main) : Nil
+        Frame.write(@transport, req.encode)
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+      end
+
       # Fire-and-forget reboot; firmware does not reply.
       def reboot(mode : System::RebootRequest::Mode = System::RebootRequest::Mode::OS) : Nil
         req = Main.new(

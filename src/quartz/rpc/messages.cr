@@ -116,8 +116,9 @@ module Quartz
         property type : FileType
         property name : String
         property size : UInt32
+        property data : Bytes
 
-        def initialize(@type : FileType = FileType::FILE, @name : String = "", @size : UInt32 = 0_u32)
+        def initialize(@type : FileType = FileType::FILE, @name : String = "", @size : UInt32 = 0_u32, @data : Bytes = Bytes.empty)
         end
 
         def self.decode(bytes : Bytes) : File
@@ -129,6 +130,7 @@ module Quartz
             when 1 then msg.type = FileType.new(Varint.read(io).to_u32)
             when 2 then msg.name = String.new(PB.read_bytes(io))
             when 3 then msg.size = Varint.read(io).to_u32
+            when 4 then msg.data = PB.read_bytes(io)
             else        PB.skip(io, wire)
             end
           end
@@ -205,6 +207,77 @@ module Quartz
             end
           end
           msg
+        end
+      end
+
+      struct ReadRequest
+        property path : String
+        def initialize(@path : String = "")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct ReadResponse
+        property file : File?
+
+        def self.decode(bytes : Bytes) : ReadResponse
+          io = IO::Memory.new(bytes)
+          msg = ReadResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.file = File.decode(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct DeleteRequest
+        property path : String
+        property recursive : Bool
+
+        def initialize(@path : String = "", @recursive : Bool = false)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          PB.write_bool(io, 2, @recursive)
+          io.to_slice.dup
+        end
+      end
+
+      struct MkdirRequest
+        property path : String
+        def initialize(@path : String = "")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @path.to_slice) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct RenameRequest
+        property old_path : String
+        property new_path : String
+
+        def initialize(@old_path : String = "", @new_path : String = "")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_bytes(io, 1, @old_path.to_slice) unless @old_path.empty?
+          PB.write_bytes(io, 2, @new_path.to_slice) unless @new_path.empty?
+          io.to_slice.dup
         end
       end
 
@@ -294,6 +367,11 @@ module Quartz
       FIELD_SYSTEM_DEVICE_INFO_RESPONSE = 33
       FIELD_STORAGE_LIST_REQUEST        = 7
       FIELD_STORAGE_LIST_RESPONSE       = 8
+      FIELD_STORAGE_READ_REQUEST        = 9
+      FIELD_STORAGE_READ_RESPONSE       = 10
+      FIELD_STORAGE_DELETE_REQUEST      = 12
+      FIELD_STORAGE_MKDIR_REQUEST       = 13
+      FIELD_STORAGE_RENAME_REQUEST      = 30
       FIELD_STORAGE_MD5SUM_REQUEST      = 14
       FIELD_STORAGE_MD5SUM_RESPONSE     = 15
       FIELD_STORAGE_STAT_REQUEST        = 24
@@ -317,6 +395,11 @@ module Quartz
       property storage_stat_response : Storage::StatResponse?
       property storage_md5sum_request : Storage::Md5sumRequest?
       property storage_md5sum_response : Storage::Md5sumResponse?
+      property storage_read_request : Storage::ReadRequest?
+      property storage_read_response : Storage::ReadResponse?
+      property storage_delete_request : Storage::DeleteRequest?
+      property storage_mkdir_request : Storage::MkdirRequest?
+      property storage_rename_request : Storage::RenameRequest?
 
       def initialize(
         @command_id : UInt32 = 0_u32,
@@ -335,6 +418,11 @@ module Quartz
         @storage_stat_response : Storage::StatResponse? = nil,
         @storage_md5sum_request : Storage::Md5sumRequest? = nil,
         @storage_md5sum_response : Storage::Md5sumResponse? = nil,
+        @storage_read_request : Storage::ReadRequest? = nil,
+        @storage_read_response : Storage::ReadResponse? = nil,
+        @storage_delete_request : Storage::DeleteRequest? = nil,
+        @storage_mkdir_request : Storage::MkdirRequest? = nil,
+        @storage_rename_request : Storage::RenameRequest? = nil,
       )
       end
 
@@ -367,6 +455,18 @@ module Quartz
         if r = @storage_md5sum_request
           PB.write_message(io, FIELD_STORAGE_MD5SUM_REQUEST, r.encode)
         end
+        if r = @storage_read_request
+          PB.write_message(io, FIELD_STORAGE_READ_REQUEST, r.encode)
+        end
+        if r = @storage_delete_request
+          PB.write_message(io, FIELD_STORAGE_DELETE_REQUEST, r.encode)
+        end
+        if r = @storage_mkdir_request
+          PB.write_message(io, FIELD_STORAGE_MKDIR_REQUEST, r.encode)
+        end
+        if r = @storage_rename_request
+          PB.write_message(io, FIELD_STORAGE_RENAME_REQUEST, r.encode)
+        end
         io.to_slice.dup
       end
 
@@ -393,6 +493,8 @@ module Quartz
             msg.storage_stat_response = Storage::StatResponse.decode(PB.read_bytes(io))
           when FIELD_STORAGE_MD5SUM_RESPONSE
             msg.storage_md5sum_response = Storage::Md5sumResponse.decode(PB.read_bytes(io))
+          when FIELD_STORAGE_READ_RESPONSE
+            msg.storage_read_response = Storage::ReadResponse.decode(PB.read_bytes(io))
           else
             PB.skip(io, wire)
           end

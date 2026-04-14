@@ -523,6 +523,53 @@ module Quartz
           return 1
         end
         rpc_with_client(argv) { |c| STDOUT.puts c.storage_md5(path) }
+      when "read"
+        path = argv.shift?
+        unless path
+          STDERR.puts "rpc read: missing path"
+          return 1
+        end
+        out_path = nil
+        if argv.first? == "-o"
+          argv.shift
+          out_path = argv.shift?
+        end
+        rpc_with_client(argv) do |c|
+          data = c.storage_read(path)
+          if out_path
+            ::File.write(out_path, data)
+            STDERR.puts "wrote #{data.size} bytes to #{out_path}"
+          else
+            STDOUT.write(data)
+          end
+        end
+      when "rm"
+        path = argv.shift?
+        unless path
+          STDERR.puts "rpc rm: missing path"
+          return 1
+        end
+        recursive = false
+        if argv.first? == "-r"
+          argv.shift
+          recursive = true
+        end
+        rpc_with_client(argv) { |c| c.storage_delete(path, recursive); STDOUT.puts "removed #{path}" }
+      when "mkdir"
+        path = argv.shift?
+        unless path
+          STDERR.puts "rpc mkdir: missing path"
+          return 1
+        end
+        rpc_with_client(argv) { |c| c.storage_mkdir(path); STDOUT.puts "mkdir #{path}" }
+      when "mv"
+        old_path = argv.shift?
+        new_path = argv.shift?
+        unless old_path && new_path
+          STDERR.puts "rpc mv: usage: quartz rpc mv <old> <new> [port]"
+          return 1
+        end
+        rpc_with_client(argv) { |c| c.storage_rename(old_path, new_path); STDOUT.puts "#{old_path} -> #{new_path}" }
       when "reboot"
         mode_arg = argv.shift? || "os"
         mode = case mode_arg.downcase
@@ -535,13 +582,17 @@ module Quartz
                end
         rpc_with_client(argv) { |c| c.reboot(mode); STDOUT.puts "reboot: #{mode.to_s.downcase}" }
       else
-        STDERR.puts "rpc: usage: quartz rpc <ping|info|ls|df|stat|md5|reboot> [args] [port]"
+        STDERR.puts "rpc: usage: quartz rpc <cmd> [args] [port]"
         STDERR.puts "  ping                             echo round-trip"
         STDERR.puts "  info                             device_info key/value stream"
         STDERR.puts "  ls [path]                        list files (default /ext)"
         STDERR.puts "  df [path]                        storage free/total (default /ext)"
         STDERR.puts "  stat <path>                      file type/size"
         STDERR.puts "  md5 <path>                       md5sum of a file"
+        STDERR.puts "  read <path> [-o outfile]         read a file (to stdout or -o path)"
+        STDERR.puts "  rm   <path> [-r]                 delete file or (with -r) directory"
+        STDERR.puts "  mkdir <path>                     create directory"
+        STDERR.puts "  mv   <old> <new>                 rename / move"
         STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
       end
