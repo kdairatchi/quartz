@@ -36,6 +36,81 @@ module Quartz
 
     DEFAULT_MAX_STEPS = (ENV["QUARTZ_AGENT_MAX_STEPS"]? || "20").to_i
 
+    PLAN_ACTIONS = %w[press long sleep screenshot alert app_start app_load app_exit]
+
+    # Ask the model to propose a macro (step list) for a goal WITHOUT talking
+    # to the device. Returns the raw YAML string; caller decides whether to
+    # save it or print for review.
+    def plan(goal : String, backend : String? = nil) : String
+      router = Quartz::AI::Router.new(backend || ENV.fetch("QUARTZ_AI", "ollama"))
+      prompt = <<-PROMPT
+      You are a Flipper Zero automation planner. Propose a macro as YAML that
+      will achieve the user's goal. You cannot observe the device — use your
+      knowledge of typical Flipper navigation.
+
+      Allowed step types (use EXACTLY these keys):
+        - press: <up|down|left|right|ok|back>       # short press
+        - long:  <up|down|left|right|ok|back>       # long press
+        - sleep: <milliseconds>
+        - screenshot: "/tmp/path.png"
+        - alert: true
+        - app_start: "name"                         # e.g. "Sub-GHz", "NFC"
+        - app_load: "/ext/apps/Category/App.fap"
+        - app_exit: true
+
+      Output ONLY valid YAML. Start with "name:" and "steps:". No prose,
+      no code fences, no explanation before or after.
+
+      Goal: #{goal}
+      PROMPT
+
+      raw = router.complete(prompt)
+      extract_yaml(raw)
+    end
+
+    # Validate YAML plan text against the Macro action vocabulary. Returns a
+    # (name, description, steps) tuple ready for Quartz::Macro.save.
+    def validate_plan(yaml_text : String) : {String, String, Array(Hash(String, YAML::Any))}
+      doc = YAML.parse(yaml_text)
+      name = doc["name"]?.try(&.as_s) || raise Error.new("plan missing 'name'")
+      desc = doc["description"]?.try(&.as_s) || ""
+      steps_any = doc["steps"]?.try(&.as_a) || raise Error.new("plan missing 'steps'")
+      steps = [] of Hash(String, YAML::Any)
+      steps_any.each_with_index do |step, i|
+        h = step.as_h? || raise Error.new("step #{i + 1}: expected a mapping")
+        h.each do |k_any, v|
+          k = k_any.as_s
+          unless PLAN_ACTIONS.includes?(k)
+            raise Error.new("step #{i + 1}: unknown action '#{k}' (allowed: #{PLAN_ACTIONS.join(", ")})")
+          end
+          case k
+          when "press", "long"
+            ks = v.as_s? || raise Error.new("step #{i + 1}: #{k} needs a key string")
+            unless %w[up down left right ok back].includes?(ks.downcase)
+              raise Error.new("step #{i + 1}: unknown key '#{ks}'")
+            end
+          when "sleep"
+            v.as_i64? || v.as_i? || raise Error.new("step #{i + 1}: sleep needs an integer")
+          end
+          steps << {k => v}
+        end
+      end
+      {name, desc, steps}
+    end
+
+    # Strip ```yaml ... ``` fences and leading/trailing prose that sometimes
+    # sneaks through despite the prompt.
+    private def extract_yaml(s : String) : String
+      t = s.strip
+      if t.starts_with?("```")
+        t = t.sub(/\A```[a-zA-Z]*\n/, "").sub(/```\s*\z/, "")
+      end
+      # Skim to first line that starts with a key (alpha+colon) if there's prose above.
+      lines = t.lines
+      first = lines.index { |ln| ln =~ /\A[a-zA-Z_][a-zA-Z0-9_]*:/ }
+      first ? lines[first..].join : t
+    end
+
     class Step
       include JSON::Serializable
       property think : String?

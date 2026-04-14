@@ -482,6 +482,10 @@ module Quartz
     end
 
     private def cmd_agent(argv)
+      if argv.first? == "plan"
+        argv.shift
+        return cmd_agent_plan(argv)
+      end
       if argv.empty? || argv.first? == "--help" || argv.first? == "-h"
         STDERR.puts "usage: quartz agent \"<goal>\" [--max-steps N] [--dry-run] [--backend ollama|claude] [port]"
         STDERR.puts ""
@@ -536,6 +540,55 @@ module Quartz
         1
       rescue ex : Quartz::AI::Ollama::UnsafeUrlError
         STDERR.puts "agent: #{ex.message}"
+        1
+      end
+    end
+
+    private def cmd_agent_plan(argv)
+      if argv.empty? || argv.first? == "--help" || argv.first? == "-h"
+        STDERR.puts "usage: quartz agent plan \"<goal>\" [--out <name>] [--backend ollama|claude]"
+        STDERR.puts ""
+        STDERR.puts "Offline — no device needed. Model proposes a macro YAML to reach the goal."
+        STDERR.puts "Without --out, prints the YAML to stdout for review."
+        STDERR.puts "With --out <name>, saves to the macro library so 'macro play <name>' can replay it."
+        return argv.empty? ? 1 : 0
+      end
+      goal = argv.shift
+      out_name = nil.as(String?)
+      backend = nil.as(String?)
+      loop do
+        case argv.first?
+        when "--out"
+          argv.shift
+          out_name = argv.shift?
+        when "--backend"
+          argv.shift
+          backend = argv.shift?
+        else
+          break
+        end
+      end
+      begin
+        yaml = Quartz::Agent.plan(goal, backend)
+        name, desc, steps = Quartz::Agent.validate_plan(yaml)
+        if out_name
+          saved = Quartz::Macro.save(out_name, steps, desc.empty? ? "planned: #{goal}" : desc)
+          STDOUT.puts "plan: saved #{saved} (#{steps.size} steps)"
+          STDOUT.puts "replay: quartz macro play #{out_name} /dev/ttyACM0"
+        else
+          STDOUT.puts yaml
+          STDOUT.puts ""
+          STDOUT.puts "# #{steps.size} steps validated. Save with --out <name>."
+        end
+        0
+      rescue ex : Quartz::Agent::Error
+        STDERR.puts "plan: #{ex.message}"
+        1
+      rescue ex : YAML::ParseException
+        STDERR.puts "plan: model returned invalid YAML: #{ex.message}"
+        1
+      rescue ex : IO::Error
+        STDERR.puts "plan: #{ex.message}"
         1
       end
     end
