@@ -669,6 +669,37 @@ module Quartz
             STDOUT.puts "input: #{key.to_s.downcase} #{t.to_s.downcase} (raw)"
           end
         end
+      when "screenshot"
+        out_path = "screenshot.pbm"
+        if argv.first? == "-o"
+          argv.shift
+          out_path = argv.shift? || out_path
+        end
+        rpc_with_client(argv) do |c|
+          got = nil.as(Bytes?)
+          begin
+            c.screen_stream do |frame|
+              got = frame.data
+              c.screen_stream_stop
+              break
+            end
+          rescue IO::Error | Quartz::RPC::Error
+          end
+          data = got
+          unless data && data.size >= 1024
+            STDERR.puts "screenshot: no frame received"
+            next
+          end
+          case ::File.extname(out_path).downcase
+          when ".xbm"
+            ::File.write(out_path, render_xbm(data, out_path))
+          when ".raw"
+            ::File.write(out_path, data)
+          else
+            ::File.open(out_path, "wb") { |f| f.write("P4\n128 64\n".to_slice); f.write(pack_pbm(data)) }
+          end
+          STDOUT.puts "screenshot: #{out_path} (#{::File.size(out_path)} bytes)"
+        end
       when "reboot"
         mode_arg = argv.shift? || "os"
         mode = case mode_arg.downcase
@@ -696,6 +727,7 @@ module Quartz
         STDERR.puts "  input <up|down|left|right|ok|back> [--long|--raw TYPE]"
         STDERR.puts "                                   inject a GUI button event"
         STDERR.puts "  screen                           stream the Flipper screen as braille (Ctrl-C to stop)"
+        STDERR.puts "  screenshot [-o file.pbm|xbm|raw] capture one frame to disk (default screenshot.pbm)"
         STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
       end
@@ -773,6 +805,44 @@ module Quartz
         io << border << "╰" << "─" * width << "╯" << reset << '\n'
       end
       io << border << " Ctrl-C to stop · --style " << STYLES.keys.join("|") << " --pixel --no-border" << reset
+      io.to_s
+    end
+
+    # Pack Flipper's column-major XBM (128x64, LSB=top) into PBM P4 row-major
+    # format (MSB=left). 1024 bytes in, 1024 bytes out.
+    private def pack_pbm(data : Bytes) : Bytes
+      out = Bytes.new(1024)
+      (0...64).each do |y|
+        (0...16).each do |bx|
+          byte = 0_u8
+          (0...8).each do |bit|
+            x = bx * 8 + bit
+            on = (data[(y >> 3) * 128 + x].to_u32 >> (y & 7)) & 1
+            byte |= (on.to_u8 << (7 - bit)) if on == 1
+          end
+          out[y * 16 + bx] = byte
+        end
+      end
+      out
+    end
+
+    # XBM C-source format — viewable in GIMP, convertible via ImageMagick.
+    private def render_xbm(data : Bytes, path : String) : String
+      name = ::File.basename(path, ::File.extname(path)).gsub(/[^a-zA-Z0-9_]/, "_")
+      packed = pack_pbm(data)
+      io = String::Builder.new
+      io << "#define #{name}_width 128\n"
+      io << "#define #{name}_height 64\n"
+      io << "static unsigned char #{name}_bits[] = {\n  "
+      packed.each_with_index do |b, i|
+        # XBM is LSB-first within each byte; flip bits from our MSB-first pack.
+        flipped = 0_u8
+        (0...8).each { |k| flipped |= (((b.to_u32 >> (7 - k)) & 1).to_u8 << k) }
+        io << sprintf("0x%02x", flipped)
+        io << "," unless i == packed.size - 1
+        io << (i % 12 == 11 ? "\n  " : " ")
+      end
+      io << "\n};\n"
       io.to_s
     end
 
