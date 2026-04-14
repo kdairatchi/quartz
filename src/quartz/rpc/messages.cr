@@ -106,6 +106,40 @@ module Quartz
 
     end
 
+    module Gui
+      enum InputKey : UInt32
+        UP    = 0
+        DOWN  = 1
+        RIGHT = 2
+        LEFT  = 3
+        OK    = 4
+        BACK  = 5
+      end
+
+      enum InputType : UInt32
+        PRESS   = 0
+        RELEASE = 1
+        SHORT   = 2
+        LONG    = 3
+        REPEAT  = 4
+      end
+
+      struct SendInputEventRequest
+        property key : InputKey
+        property type : InputType
+
+        def initialize(@key : InputKey = InputKey::OK, @type : InputType = InputType::SHORT)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_uint32(io, 1, @key.value) if @key.value != 0
+          PB.write_uint32(io, 2, @type.value) if @type.value != 0
+          io.to_slice.dup
+        end
+      end
+    end
+
     module Storage
       enum FileType : UInt32
         FILE = 0
@@ -386,6 +420,7 @@ module Quartz
       FIELD_SYSTEM_REBOOT_REQUEST       = 31
       FIELD_SYSTEM_DEVICE_INFO_REQUEST  = 32
       FIELD_SYSTEM_DEVICE_INFO_RESPONSE = 33
+      FIELD_GUI_SEND_INPUT_EVENT_REQUEST = 23
       FIELD_STORAGE_LIST_REQUEST        = 7
       FIELD_STORAGE_LIST_RESPONSE       = 8
       FIELD_STORAGE_READ_REQUEST        = 9
@@ -409,6 +444,7 @@ module Quartz
       property system_reboot_request : System::RebootRequest?
       property system_device_info_request : System::DeviceInfoRequest?
       property system_device_info_response : System::DeviceInfoResponse?
+      property gui_send_input_event_request : Gui::SendInputEventRequest?
       property storage_list_request : Storage::ListRequest?
       property storage_list_response : Storage::ListResponse?
       property storage_info_request : Storage::InfoRequest?
@@ -433,6 +469,7 @@ module Quartz
         @system_reboot_request : System::RebootRequest? = nil,
         @system_device_info_request : System::DeviceInfoRequest? = nil,
         @system_device_info_response : System::DeviceInfoResponse? = nil,
+        @gui_send_input_event_request : Gui::SendInputEventRequest? = nil,
         @storage_list_request : Storage::ListRequest? = nil,
         @storage_list_response : Storage::ListResponse? = nil,
         @storage_info_request : Storage::InfoRequest? = nil,
@@ -466,6 +503,9 @@ module Quartz
         end
         if r = @system_device_info_request
           PB.write_message(io, FIELD_SYSTEM_DEVICE_INFO_REQUEST, r.encode)
+        end
+        if r = @gui_send_input_event_request
+          PB.write_message(io, FIELD_GUI_SEND_INPUT_EVENT_REQUEST, r.encode)
         end
         if r = @storage_list_request
           PB.write_message(io, FIELD_STORAGE_LIST_REQUEST, r.encode)

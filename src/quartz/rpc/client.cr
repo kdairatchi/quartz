@@ -181,6 +181,14 @@ module Quartz
         raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
       end
 
+      def gui_send_input(key : Gui::InputKey, type : Gui::InputType) : Nil
+        req = Main.new(
+          command_id: next_id,
+          gui_send_input_event_request: Gui::SendInputEventRequest.new(key, type)
+        )
+        expect_ok(req)
+      end
+
       # Fire-and-forget reboot; firmware does not reply.
       def reboot(mode : System::RebootRequest::Mode = System::RebootRequest::Mode::OS) : Nil
         req = Main.new(

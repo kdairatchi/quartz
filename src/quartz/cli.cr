@@ -586,6 +586,68 @@ module Quartz
           return 1
         end
         rpc_with_client(argv) { |c| c.storage_rename(old_path, new_path); STDOUT.puts "#{old_path} -> #{new_path}" }
+      when "input"
+        key_arg = argv.shift?
+        # optional modifier: --long / --raw <type>
+        mode = :short
+        if argv.first? == "--long"
+          argv.shift
+          mode = :long
+        elsif argv.first? == "--raw"
+          argv.shift
+          raw = argv.shift?
+          unless raw
+            STDERR.puts "rpc input --raw: missing type"
+            return 1
+          end
+          mode = {raw: raw}
+        end
+
+        unless key_arg
+          STDERR.puts "rpc input: usage: quartz rpc input <up|down|left|right|ok|back> [--long|--raw <type>] [port]"
+          STDERR.puts "  default sends PRESS+SHORT+RELEASE burst (what you want 99% of the time)"
+          STDERR.puts "  --long sends PRESS+LONG+RELEASE"
+          STDERR.puts "  --raw <press|release|short|long|repeat> sends one event (advanced; firmware tracks"
+          STDERR.puts "  a per-session sequence counter, so lone RELEASE/SHORT are dropped as out-of-sequence)"
+          return 1
+        end
+        key = case key_arg.downcase
+              when "up"    then Quartz::RPC::Gui::InputKey::UP
+              when "down"  then Quartz::RPC::Gui::InputKey::DOWN
+              when "left"  then Quartz::RPC::Gui::InputKey::LEFT
+              when "right" then Quartz::RPC::Gui::InputKey::RIGHT
+              when "ok"    then Quartz::RPC::Gui::InputKey::OK
+              when "back"  then Quartz::RPC::Gui::InputKey::BACK
+              else
+                STDERR.puts "rpc input: unknown key '#{key_arg}'"
+                return 1
+              end
+        rpc_with_client(argv) do |c|
+          case mode
+          when :short
+            c.gui_send_input(key, Quartz::RPC::Gui::InputType::PRESS)
+            c.gui_send_input(key, Quartz::RPC::Gui::InputType::SHORT)
+            c.gui_send_input(key, Quartz::RPC::Gui::InputType::RELEASE)
+            STDOUT.puts "input: #{key.to_s.downcase} (press+short+release)"
+          when :long
+            c.gui_send_input(key, Quartz::RPC::Gui::InputType::PRESS)
+            c.gui_send_input(key, Quartz::RPC::Gui::InputType::LONG)
+            c.gui_send_input(key, Quartz::RPC::Gui::InputType::RELEASE)
+            STDOUT.puts "input: #{key.to_s.downcase} (press+long+release)"
+          else
+            raw_type = mode.as(NamedTuple)[:raw].as(String).downcase
+            t = case raw_type
+                when "press"   then Quartz::RPC::Gui::InputType::PRESS
+                when "release" then Quartz::RPC::Gui::InputType::RELEASE
+                when "short"   then Quartz::RPC::Gui::InputType::SHORT
+                when "long"    then Quartz::RPC::Gui::InputType::LONG
+                when "repeat"  then Quartz::RPC::Gui::InputType::REPEAT
+                else                Quartz::RPC::Gui::InputType::SHORT
+                end
+            c.gui_send_input(key, t)
+            STDOUT.puts "input: #{key.to_s.downcase} #{t.to_s.downcase} (raw)"
+          end
+        end
       when "reboot"
         mode_arg = argv.shift? || "os"
         mode = case mode_arg.downcase
@@ -610,6 +672,8 @@ module Quartz
         STDERR.puts "  rm   <path> [-r]                 delete file or (with -r) directory"
         STDERR.puts "  mkdir <path>                     create directory"
         STDERR.puts "  mv   <old> <new>                 rename / move"
+        STDERR.puts "  input <up|down|left|right|ok|back> [press|release|short|long|repeat]"
+        STDERR.puts "                                   inject a GUI button event"
         STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
       end
