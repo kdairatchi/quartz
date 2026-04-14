@@ -179,6 +179,8 @@ module Quartz
         File.write(path, Quartz::Macro.render_xbm(data, path))
       when ".raw"
         File.write(path, data)
+      when ".png"
+        File.write(path, Quartz::PNG.encode_1bit(pack_pbm(data), 128, 64))
       else
         File.open(path, "wb") do |f|
           f.write("P4\n128 64\n".to_slice)

@@ -992,6 +992,8 @@ module Quartz
             ::File.write(out_path, render_xbm(data, out_path))
           when ".raw"
             ::File.write(out_path, data)
+          when ".png"
+            ::File.write(out_path, Quartz::PNG.encode_1bit(pack_pbm(data), 128, 64))
           else
             ::File.open(out_path, "wb") { |f| f.write("P4\n128 64\n".to_slice); f.write(pack_pbm(data)) }
           end
@@ -1102,7 +1104,7 @@ module Quartz
         STDERR.puts "  input <up|down|left|right|ok|back> [--long|--raw TYPE]"
         STDERR.puts "                                   inject a GUI button event"
         STDERR.puts "  screen                           stream the Flipper screen as braille (Ctrl-C to stop)"
-        STDERR.puts "  screenshot [-o file.pbm|xbm|raw] capture one frame to disk (default screenshot.pbm)"
+        STDERR.puts "  screenshot [-o file.pbm|png|xbm|raw] capture one frame to disk (ext picks format)"
         STDERR.puts "  app start <name> [args]          launch a built-in app by name"
         STDERR.puts "  app load <path>                  launch a FAP from disk"
         STDERR.puts "  app exit                         ask current app to exit"

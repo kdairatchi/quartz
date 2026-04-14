@@ -217,12 +217,22 @@ module Quartz
         client.app_exit
         "app exit sent"
       when "screenshot"
-        path = args["path"]?.try(&.as_s) || "/tmp/quartz-agent-shot.pbm"
+        path = args["path"]?.try(&.as_s) || "/tmp/quartz-agent-shot.png"
         frame = capture_frame(client)
         return "(no frame)" unless frame
-        ::File.open(path, "wb") do |f|
-          f.write("P4\n128 64\n".to_slice)
-          f.write(Quartz::Macro.pack_pbm(frame))
+        packed = Quartz::Macro.pack_pbm(frame)
+        case ::File.extname(path).downcase
+        when ".png"
+          ::File.write(path, Quartz::PNG.encode_1bit(packed, 128, 64))
+        when ".xbm"
+          ::File.write(path, Quartz::Macro.render_xbm(frame, path))
+        when ".raw"
+          ::File.write(path, frame)
+        else
+          ::File.open(path, "wb") do |f|
+            f.write("P4\n128 64\n".to_slice)
+            f.write(packed)
+          end
         end
         "saved #{path} (#{::File.size(path)} bytes)"
       when "info"
