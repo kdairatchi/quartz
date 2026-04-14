@@ -742,6 +742,42 @@ module Quartz
           STDERR.puts "rpc app: usage: quartz rpc app <start|exit|load|lock|button> ..."
           return 1
         end
+      when "time"
+        if argv.first? == "set"
+          argv.shift
+          src = argv.first?
+          # Use host time unless an ISO-8601 arg follows (that isn't a port).
+          now = if src && !src.starts_with?("/dev/") && !::File.exists?(src) && src != "now"
+                  begin
+                    Time.parse_iso8601(src).tap { argv.shift }
+                  rescue
+                    STDERR.puts "rpc time set: bad ISO-8601 timestamp '#{src}'"
+                    return 1
+                  end
+                else
+                  argv.shift if src == "now"
+                  Time.local
+                end
+          dt = Quartz::RPC::System::DateTime.new(
+            hour: now.hour.to_u32, minute: now.minute.to_u32, second: now.second.to_u32,
+            day: now.day.to_u32, month: now.month.to_u32, year: now.year.to_u32,
+            weekday: (now.day_of_week.to_i == 0 ? 7_u32 : now.day_of_week.to_i.to_u32),
+          )
+          rpc_with_client(argv) { |c| c.set_datetime(dt); STDOUT.puts "time: set to #{now}" }
+        else
+          rpc_with_client(argv) do |c|
+            d = c.get_datetime
+            STDOUT.puts "%04d-%02d-%02d %02d:%02d:%02d (weekday %d)" % [
+              d.year, d.month, d.day, d.hour, d.minute, d.second, d.weekday,
+            ]
+          end
+        end
+      when "alert"
+        rpc_with_client(argv) { |c| c.play_alert; STDOUT.puts "alert: played" }
+      when "power"
+        rpc_with_client(argv) do |c|
+          c.power_info { |k, v| STDOUT.puts "#{k}: #{v}" }
+        end
       when "reboot"
         mode_arg = argv.shift? || "os"
         mode = case mode_arg.downcase
@@ -775,6 +811,9 @@ module Quartz
         STDERR.puts "  app exit                         ask current app to exit"
         STDERR.puts "  app lock                         query lock status"
         STDERR.puts "  app button <args> [index]        press a button in the running app"
+        STDERR.puts "  time [set [now|<iso8601>]]       get / set device clock"
+        STDERR.puts "  alert                            play audiovisual 'where are you' alert"
+        STDERR.puts "  power                            stream battery / charger info"
         STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
       end

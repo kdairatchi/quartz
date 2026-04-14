@@ -256,6 +256,51 @@ module Quartz
         expect_ok(req)
       end
 
+      def get_datetime : System::DateTime
+        req = Main.new(
+          command_id: next_id,
+          system_get_datetime_request: System::GetDateTimeRequest.new
+        )
+        Frame.write(@transport, req.encode)
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+        reply.system_get_datetime_response.try(&.datetime) ||
+          raise Error.new(CommandStatus::ERROR_DECODE, "missing datetime")
+      end
+
+      def set_datetime(dt : System::DateTime) : Nil
+        req = Main.new(
+          command_id: next_id,
+          system_set_datetime_request: System::SetDateTimeRequest.new(dt)
+        )
+        expect_ok(req)
+      end
+
+      def play_alert : Nil
+        req = Main.new(
+          command_id: next_id,
+          system_play_alert_request: System::PlayAudiovisualAlertRequest.new
+        )
+        expect_ok(req)
+      end
+
+      # Streams PowerInfoResponse key/value pairs until has_next=false.
+      def power_info(& : String, String ->) : Nil
+        req = Main.new(
+          command_id: next_id,
+          system_power_info_request: System::PowerInfoRequest.new
+        )
+        Frame.write(@transport, req.encode)
+        loop do
+          reply = Main.decode(Frame.read(@transport))
+          raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+          if resp = reply.system_power_info_response
+            yield resp.key, resp.value
+          end
+          break unless reply.has_next
+        end
+      end
+
       # Fire-and-forget reboot; firmware does not reply.
       def reboot(mode : System::RebootRequest::Mode = System::RebootRequest::Mode::OS) : Nil
         req = Main.new(

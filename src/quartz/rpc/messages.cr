@@ -518,6 +518,121 @@ module Quartz
       end
     end
 
+    module System
+      struct DateTime
+        property hour : UInt32
+        property minute : UInt32
+        property second : UInt32
+        property day : UInt32
+        property month : UInt32
+        property year : UInt32
+        property weekday : UInt32
+
+        def initialize(@hour = 0_u32, @minute = 0_u32, @second = 0_u32,
+                       @day = 1_u32, @month = 1_u32, @year = 2000_u32,
+                       @weekday = 1_u32)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_uint32(io, 1, @hour)
+          PB.write_uint32(io, 2, @minute)
+          PB.write_uint32(io, 3, @second)
+          PB.write_uint32(io, 4, @day)
+          PB.write_uint32(io, 5, @month)
+          PB.write_uint32(io, 6, @year)
+          PB.write_uint32(io, 7, @weekday)
+          io.to_slice.dup
+        end
+
+        def self.decode(bytes : Bytes) : DateTime
+          io = IO::Memory.new(bytes)
+          msg = DateTime.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.hour    = Varint.read(io).to_u32
+            when 2 then msg.minute  = Varint.read(io).to_u32
+            when 3 then msg.second  = Varint.read(io).to_u32
+            when 4 then msg.day     = Varint.read(io).to_u32
+            when 5 then msg.month   = Varint.read(io).to_u32
+            when 6 then msg.year    = Varint.read(io).to_u32
+            when 7 then msg.weekday = Varint.read(io).to_u32
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct GetDateTimeRequest
+        def encode : Bytes; Bytes.empty; end
+      end
+
+      struct GetDateTimeResponse
+        property datetime : DateTime
+
+        def initialize(@datetime : DateTime = DateTime.new)
+        end
+
+        def self.decode(bytes : Bytes) : GetDateTimeResponse
+          io = IO::Memory.new(bytes)
+          msg = GetDateTimeResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.datetime = DateTime.decode(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct SetDateTimeRequest
+        property datetime : DateTime
+
+        def initialize(@datetime : DateTime)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_message(io, 1, @datetime.encode)
+          io.to_slice.dup
+        end
+      end
+
+      struct PlayAudiovisualAlertRequest
+        def encode : Bytes; Bytes.empty; end
+      end
+
+      struct PowerInfoRequest
+        def encode : Bytes; Bytes.empty; end
+      end
+
+      struct PowerInfoResponse
+        property key : String
+        property value : String
+
+        def initialize(@key : String = "", @value : String = "")
+        end
+
+        def self.decode(bytes : Bytes) : PowerInfoResponse
+          io = IO::Memory.new(bytes)
+          msg = PowerInfoResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.key   = String.new(PB.read_bytes(io))
+            when 2 then msg.value = String.new(PB.read_bytes(io))
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+    end
+
     # Main envelope. Oneof `content` is modeled as a sum type via nilable fields;
     # encode writes whichever is set (caller sets exactly one).
     # Field numbers per vendor/proto/flipper.proto @ 1c84fa4.
@@ -551,6 +666,12 @@ module Quartz
       FIELD_APP_EXIT_REQUEST               = 47
       FIELD_APP_LOAD_FILE_REQUEST          = 48
       FIELD_APP_BUTTON_PRESS_RELEASE_REQUEST = 75
+      FIELD_SYSTEM_GET_DATETIME_REQUEST    = 35
+      FIELD_SYSTEM_GET_DATETIME_RESPONSE   = 36
+      FIELD_SYSTEM_SET_DATETIME_REQUEST    = 37
+      FIELD_SYSTEM_PLAY_ALERT_REQUEST      = 38
+      FIELD_SYSTEM_POWER_INFO_REQUEST      = 44
+      FIELD_SYSTEM_POWER_INFO_RESPONSE     = 45
 
       property command_id : UInt32
       property command_status : CommandStatus
@@ -584,6 +705,12 @@ module Quartz
       property app_lock_status_request : App::LockStatusRequest?
       property app_lock_status_response : App::LockStatusResponse?
       property app_button_press_release_request : App::ButtonPressReleaseRequest?
+      property system_get_datetime_request : System::GetDateTimeRequest?
+      property system_get_datetime_response : System::GetDateTimeResponse?
+      property system_set_datetime_request : System::SetDateTimeRequest?
+      property system_play_alert_request : System::PlayAudiovisualAlertRequest?
+      property system_power_info_request : System::PowerInfoRequest?
+      property system_power_info_response : System::PowerInfoResponse?
 
       def initialize(
         @command_id : UInt32 = 0_u32,
@@ -618,6 +745,12 @@ module Quartz
         @app_lock_status_request : App::LockStatusRequest? = nil,
         @app_lock_status_response : App::LockStatusResponse? = nil,
         @app_button_press_release_request : App::ButtonPressReleaseRequest? = nil,
+        @system_get_datetime_request : System::GetDateTimeRequest? = nil,
+        @system_get_datetime_response : System::GetDateTimeResponse? = nil,
+        @system_set_datetime_request : System::SetDateTimeRequest? = nil,
+        @system_play_alert_request : System::PlayAudiovisualAlertRequest? = nil,
+        @system_power_info_request : System::PowerInfoRequest? = nil,
+        @system_power_info_response : System::PowerInfoResponse? = nil,
       )
       end
 
@@ -689,6 +822,18 @@ module Quartz
         if r = @app_button_press_release_request
           PB.write_message(io, FIELD_APP_BUTTON_PRESS_RELEASE_REQUEST, r.encode)
         end
+        if r = @system_get_datetime_request
+          PB.write_message(io, FIELD_SYSTEM_GET_DATETIME_REQUEST, r.encode)
+        end
+        if r = @system_set_datetime_request
+          PB.write_message(io, FIELD_SYSTEM_SET_DATETIME_REQUEST, r.encode)
+        end
+        if r = @system_play_alert_request
+          PB.write_message(io, FIELD_SYSTEM_PLAY_ALERT_REQUEST, r.encode)
+        end
+        if r = @system_power_info_request
+          PB.write_message(io, FIELD_SYSTEM_POWER_INFO_REQUEST, r.encode)
+        end
         io.to_slice.dup
       end
 
@@ -721,6 +866,10 @@ module Quartz
             msg.storage_read_response = Storage::ReadResponse.decode(PB.read_bytes(io))
           when FIELD_APP_LOCK_STATUS_RESPONSE
             msg.app_lock_status_response = App::LockStatusResponse.decode(PB.read_bytes(io))
+          when FIELD_SYSTEM_GET_DATETIME_RESPONSE
+            msg.system_get_datetime_response = System::GetDateTimeResponse.decode(PB.read_bytes(io))
+          when FIELD_SYSTEM_POWER_INFO_RESPONSE
+            msg.system_power_info_response = System::PowerInfoResponse.decode(PB.read_bytes(io))
           else
             PB.skip(io, wire)
           end
