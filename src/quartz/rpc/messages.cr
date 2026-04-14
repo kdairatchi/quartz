@@ -445,6 +445,79 @@ module Quartz
       end
     end
 
+    module App
+      struct StartRequest
+        property name : String
+        property args : String
+
+        def initialize(@name : String, @args : String = "")
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_string(io, 1, @name) unless @name.empty?
+          PB.write_string(io, 2, @args) unless @args.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct ExitRequest
+        def encode : Bytes; Bytes.empty; end
+      end
+
+      struct LoadFileRequest
+        property path : String
+
+        def initialize(@path : String)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_string(io, 1, @path) unless @path.empty?
+          io.to_slice.dup
+        end
+      end
+
+      struct LockStatusRequest
+        def encode : Bytes; Bytes.empty; end
+      end
+
+      struct LockStatusResponse
+        property locked : Bool
+
+        def initialize(@locked : Bool = false)
+        end
+
+        def self.decode(bytes : Bytes) : LockStatusResponse
+          io = IO::Memory.new(bytes)
+          msg = LockStatusResponse.new
+          while tag = PB.read_tag(io)
+            field, wire = tag
+            case field
+            when 1 then msg.locked = Varint.read(io) != 0
+            else        PB.skip(io, wire)
+            end
+          end
+          msg
+        end
+      end
+
+      struct ButtonPressReleaseRequest
+        property args : String
+        property index : Int32
+
+        def initialize(@args : String = "", @index : Int32 = 0)
+        end
+
+        def encode : Bytes
+          io = IO::Memory.new
+          PB.write_string(io, 1, @args) unless @args.empty?
+          PB.write_uint32(io, 2, @index.to_u32) unless @index == 0
+          io.to_slice.dup
+        end
+      end
+    end
+
     # Main envelope. Oneof `content` is modeled as a sum type via nilable fields;
     # encode writes whichever is set (caller sets exactly one).
     # Field numbers per vendor/proto/flipper.proto @ 1c84fa4.
@@ -472,6 +545,12 @@ module Quartz
       FIELD_STORAGE_STAT_RESPONSE       = 25
       FIELD_STORAGE_INFO_REQUEST        = 28
       FIELD_STORAGE_INFO_RESPONSE       = 29
+      FIELD_APP_START_REQUEST              = 16
+      FIELD_APP_LOCK_STATUS_REQUEST        = 17
+      FIELD_APP_LOCK_STATUS_RESPONSE       = 18
+      FIELD_APP_EXIT_REQUEST               = 47
+      FIELD_APP_LOAD_FILE_REQUEST          = 48
+      FIELD_APP_BUTTON_PRESS_RELEASE_REQUEST = 75
 
       property command_id : UInt32
       property command_status : CommandStatus
@@ -499,6 +578,12 @@ module Quartz
       property storage_delete_request : Storage::DeleteRequest?
       property storage_mkdir_request : Storage::MkdirRequest?
       property storage_rename_request : Storage::RenameRequest?
+      property app_start_request : App::StartRequest?
+      property app_exit_request : App::ExitRequest?
+      property app_load_file_request : App::LoadFileRequest?
+      property app_lock_status_request : App::LockStatusRequest?
+      property app_lock_status_response : App::LockStatusResponse?
+      property app_button_press_release_request : App::ButtonPressReleaseRequest?
 
       def initialize(
         @command_id : UInt32 = 0_u32,
@@ -527,6 +612,12 @@ module Quartz
         @storage_delete_request : Storage::DeleteRequest? = nil,
         @storage_mkdir_request : Storage::MkdirRequest? = nil,
         @storage_rename_request : Storage::RenameRequest? = nil,
+        @app_start_request : App::StartRequest? = nil,
+        @app_exit_request : App::ExitRequest? = nil,
+        @app_load_file_request : App::LoadFileRequest? = nil,
+        @app_lock_status_request : App::LockStatusRequest? = nil,
+        @app_lock_status_response : App::LockStatusResponse? = nil,
+        @app_button_press_release_request : App::ButtonPressReleaseRequest? = nil,
       )
       end
 
@@ -583,6 +674,21 @@ module Quartz
         if r = @storage_rename_request
           PB.write_message(io, FIELD_STORAGE_RENAME_REQUEST, r.encode)
         end
+        if r = @app_start_request
+          PB.write_message(io, FIELD_APP_START_REQUEST, r.encode)
+        end
+        if r = @app_exit_request
+          PB.write_message(io, FIELD_APP_EXIT_REQUEST, r.encode)
+        end
+        if r = @app_load_file_request
+          PB.write_message(io, FIELD_APP_LOAD_FILE_REQUEST, r.encode)
+        end
+        if r = @app_lock_status_request
+          PB.write_message(io, FIELD_APP_LOCK_STATUS_REQUEST, r.encode)
+        end
+        if r = @app_button_press_release_request
+          PB.write_message(io, FIELD_APP_BUTTON_PRESS_RELEASE_REQUEST, r.encode)
+        end
         io.to_slice.dup
       end
 
@@ -613,6 +719,8 @@ module Quartz
             msg.storage_md5sum_response = Storage::Md5sumResponse.decode(PB.read_bytes(io))
           when FIELD_STORAGE_READ_RESPONSE
             msg.storage_read_response = Storage::ReadResponse.decode(PB.read_bytes(io))
+          when FIELD_APP_LOCK_STATUS_RESPONSE
+            msg.app_lock_status_response = App::LockStatusResponse.decode(PB.read_bytes(io))
           else
             PB.skip(io, wire)
           end

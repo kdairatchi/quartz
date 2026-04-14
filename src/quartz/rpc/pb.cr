@@ -28,6 +28,11 @@ module Quartz
         Varint.write(io, value.to_u64)
       end
 
+      def write_string(io : IO, field : Int, value : String) : Nil
+        return if value.empty?
+        write_bytes(io, field, value.to_slice)
+      end
+
       def write_bool(io : IO, field : Int, value : Bool) : Nil
         return unless value
         write_tag(io, field, WIRE_VARINT)

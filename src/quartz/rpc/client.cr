@@ -216,6 +216,46 @@ module Quartz
         expect_ok(req)
       end
 
+      def app_start(name : String, args : String = "") : Nil
+        req = Main.new(
+          command_id: next_id,
+          app_start_request: App::StartRequest.new(name, args)
+        )
+        expect_ok(req)
+      end
+
+      def app_exit : Nil
+        req = Main.new(command_id: next_id, app_exit_request: App::ExitRequest.new)
+        expect_ok(req)
+      end
+
+      def app_load_file(path : String) : Nil
+        req = Main.new(
+          command_id: next_id,
+          app_load_file_request: App::LoadFileRequest.new(path)
+        )
+        expect_ok(req)
+      end
+
+      def app_lock_status : Bool
+        req = Main.new(
+          command_id: next_id,
+          app_lock_status_request: App::LockStatusRequest.new
+        )
+        Frame.write(@transport, req.encode)
+        reply = Main.decode(Frame.read(@transport))
+        raise Error.new(reply.command_status) if reply.command_status != CommandStatus::OK
+        reply.app_lock_status_response.try(&.locked) || false
+      end
+
+      def app_button(args : String, index : Int32 = 0) : Nil
+        req = Main.new(
+          command_id: next_id,
+          app_button_press_release_request: App::ButtonPressReleaseRequest.new(args, index)
+        )
+        expect_ok(req)
+      end
+
       # Fire-and-forget reboot; firmware does not reply.
       def reboot(mode : System::RebootRequest::Mode = System::RebootRequest::Mode::OS) : Nil
         req = Main.new(

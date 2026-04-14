@@ -700,6 +700,48 @@ module Quartz
           end
           STDOUT.puts "screenshot: #{out_path} (#{::File.size(out_path)} bytes)"
         end
+      when "app"
+        action = argv.shift?
+        case action
+        when "start"
+          name = argv.shift?
+          unless name
+            STDERR.puts "rpc app start: usage: quartz rpc app start <name> [args] [port]"
+            return 1
+          end
+          # app args are optional; a leading "/" or "--" style token goes with the port.
+          # treat a token as args only if it's not a device path.
+          args = ""
+          if (nxt = argv.first?) && !nxt.starts_with?("/dev/") && !::File.exists?(nxt)
+            args = argv.shift.not_nil!
+          end
+          rpc_with_client(argv) { |c| c.app_start(name, args); STDOUT.puts "app: started #{name}#{args.empty? ? "" : " (#{args})"}" }
+        when "exit"
+          rpc_with_client(argv) { |c| c.app_exit; STDOUT.puts "app: exit requested" }
+        when "load"
+          path = argv.shift?
+          unless path
+            STDERR.puts "rpc app load: usage: quartz rpc app load <path> [port]"
+            return 1
+          end
+          rpc_with_client(argv) { |c| c.app_load_file(path); STDOUT.puts "app: loaded #{path}" }
+        when "lock"
+          rpc_with_client(argv) { |c| STDOUT.puts "locked: #{c.app_lock_status}" }
+        when "button"
+          btn_args = argv.shift?
+          unless btn_args
+            STDERR.puts "rpc app button: usage: quartz rpc app button <args> [index] [port]"
+            return 1
+          end
+          idx = 0
+          if (nxt = argv.first?) && nxt.to_i?
+            idx = argv.shift.not_nil!.to_i
+          end
+          rpc_with_client(argv) { |c| c.app_button(btn_args, idx); STDOUT.puts "app: button #{btn_args} ##{idx}" }
+        else
+          STDERR.puts "rpc app: usage: quartz rpc app <start|exit|load|lock|button> ..."
+          return 1
+        end
       when "reboot"
         mode_arg = argv.shift? || "os"
         mode = case mode_arg.downcase
@@ -728,6 +770,11 @@ module Quartz
         STDERR.puts "                                   inject a GUI button event"
         STDERR.puts "  screen                           stream the Flipper screen as braille (Ctrl-C to stop)"
         STDERR.puts "  screenshot [-o file.pbm|xbm|raw] capture one frame to disk (default screenshot.pbm)"
+        STDERR.puts "  app start <name> [args]          launch a built-in app by name"
+        STDERR.puts "  app load <path>                  launch a FAP from disk"
+        STDERR.puts "  app exit                         ask current app to exit"
+        STDERR.puts "  app lock                         query lock status"
+        STDERR.puts "  app button <args> [index]        press a button in the running app"
         STDERR.puts "  reboot [os|dfu|update]           reboot device"
         1
       end
