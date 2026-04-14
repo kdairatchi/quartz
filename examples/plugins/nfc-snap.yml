@@ -1,0 +1,21 @@
+name: nfc-snap
+version: 0.1.0
+description: one-shot NFC app snapshot — opens NFC, captures the screen, exits.
+author: kdairatchi
+
+commands:
+  - name: nfc-snap
+    description: open NFC app, screenshot, exit
+    steps:
+      - app_start: "NFC"
+      - sleep: 1200
+      - screenshot: "/tmp/quartz-nfc.png"
+      - sleep: 200
+      - app_exit: true
+
+  - name: nfc-peek
+    description: open NFC, screenshot, leave it running for you to drive manually
+    steps:
+      - app_start: "NFC"
+      - sleep: 1200
+      - screenshot: "/tmp/quartz-nfc-peek.png"

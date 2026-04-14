@@ -4,7 +4,7 @@ module Quartz
   module CLI
     extend self
 
-    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui macro agent]
+    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui macro agent plugins]
 
     SUB_HELP = {
       "init"    => "scaffold a new Crystal FAP project",
@@ -19,6 +19,7 @@ module Quartz
       "tui"     => "launch the terminal UI",
       "macro"   => "record / replay RPC action sequences (YAML addons)",
       "agent"   => "LLM agent that drives the Flipper toward a goal (ollama/claude)",
+      "plugins" => "manage YAML plugins in ~/.quartz/plugins (list/install/uninstall)",
     }
 
     def run(argv = ARGV)
@@ -53,13 +54,20 @@ module Quartz
       when "tui"     then cmd_tui(argv)
       when "macro"   then cmd_macro(argv)
       when "agent"   then cmd_agent(argv)
+      when "plugins" then cmd_plugins(argv)
       when "tap"
         STDOUT.puts "todo: #{sub}"
         0
       else
-        STDERR.puts "quartz: unknown subcommand: #{sub}"
-        STDERR.puts "run `quartz --help` for usage"
-        1
+        # Plugin dispatch: does any installed plugin own this subcommand?
+        manifests = Quartz::Plugin.load_all
+        if hit = Quartz::Plugin.find_command(manifests, sub)
+          run_plugin_command(hit[0], hit[1], argv)
+        else
+          STDERR.puts "quartz: unknown subcommand: #{sub}"
+          STDERR.puts "run `quartz --help` for usage"
+          1
+        end
       end
     end
 
@@ -479,6 +487,100 @@ module Quartz
     private def cmd_tui(argv)
       _ = argv
       Quartz::TUI.launch
+    end
+
+    private def cmd_plugins(argv)
+      action = argv.shift?
+      case action
+      when nil, "--help", "-h", "help"
+        STDERR.puts "usage: quartz plugins <action>"
+        STDERR.puts "  list                         list installed plugins + their commands"
+        STDERR.puts "  install <file.yml> [--force] install a plugin manifest"
+        STDERR.puts "  uninstall <name>             remove an installed plugin"
+        STDERR.puts "  show <name>                  print a plugin's YAML"
+        STDERR.puts "  dir                          print the plugin library path"
+        STDERR.puts ""
+        STDERR.puts "library: #{Quartz::Plugin.library_dir} (override with QUARTZ_PLUGIN_DIR)"
+        0
+      when "dir"
+        STDOUT.puts Quartz::Plugin.library_dir
+        0
+      when "list"
+        manifests = Quartz::Plugin.load_all
+        if manifests.empty?
+          STDOUT.puts "no plugins in #{Quartz::Plugin.library_dir}"
+        else
+          manifests.each do |m|
+            STDOUT.puts "#{m.name} (#{m.version}) — #{m.description}"
+            m.commands.each { |c| STDOUT.puts "  quartz #{c.name} — #{c.description}" }
+          end
+        end
+        0
+      when "install"
+        src = argv.shift?
+        unless src
+          STDERR.puts "plugins install: usage: quartz plugins install <file.yml> [--force]"
+          return 1
+        end
+        force = argv.includes?("--force")
+        begin
+          dest = Quartz::Plugin.install(src, force)
+          STDOUT.puts "installed: #{dest}"
+          0
+        rescue ex : Quartz::Plugin::Error | YAML::ParseException
+          STDERR.puts "plugins install: #{ex.message}"
+          1
+        end
+      when "uninstall", "rm"
+        name = argv.shift?
+        unless name
+          STDERR.puts "plugins uninstall: usage: quartz plugins uninstall <name>"
+          return 1
+        end
+        if Quartz::Plugin.uninstall(name)
+          STDOUT.puts "uninstalled: #{name}"
+          0
+        else
+          STDERR.puts "plugins: not installed: #{name}"
+          1
+        end
+      when "show", "cat"
+        name = argv.shift?
+        unless name
+          STDERR.puts "plugins show: usage: quartz plugins show <name>"
+          return 1
+        end
+        path = File.join(Quartz::Plugin.library_dir, "#{name}.yml")
+        unless ::File.exists?(path)
+          # Try manifest-name match too.
+          found = Quartz::Plugin.load_all.find { |m| m.name == name }
+          path = found.try(&.source_path) || path
+        end
+        unless ::File.exists?(path)
+          STDERR.puts "plugins: not found: #{name}"
+          return 1
+        end
+        STDOUT.puts ::File.read(path)
+        0
+      else
+        STDERR.puts "plugins: unknown action '#{action}'"
+        1
+      end
+    end
+
+    # Runs a plugin command's step list against a device. Port is taken from
+    # argv exactly the same way as every other rpc_with_client subcommand.
+    private def run_plugin_command(manifest : Quartz::Plugin::Manifest, cmd : Quartz::Plugin::Command, argv)
+      begin
+        rpc_with_client(argv) do |client|
+          Quartz::Plugin.run(manifest, cmd, client) { |line| STDOUT.puts line }
+          STDOUT.puts "plugin: done (#{manifest.name}:#{cmd.name})"
+        end
+        0
+      rescue ex : Quartz::Plugin::Error | Quartz::Macro::Error
+        STDERR.puts "plugin: #{ex.message}"
+        1
+      end
     end
 
     private def cmd_agent(argv)
