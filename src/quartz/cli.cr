@@ -4,7 +4,7 @@ module Quartz
   module CLI
     extend self
 
-    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui]
+    SUBCOMMANDS = %w[init connect repl devices build rpc sim signal tap tui macro]
 
     SUB_HELP = {
       "init"    => "scaffold a new Crystal FAP project",
@@ -17,6 +17,7 @@ module Quartz
       "signal"  => "parse .sub/.nfc/.ir/.ibtn/.rfid files",
       "tap"     => "passive signal capture (todo)",
       "tui"     => "launch the terminal UI",
+      "macro"   => "record / replay RPC action sequences (YAML addons)",
     }
 
     def run(argv = ARGV)
@@ -49,6 +50,7 @@ module Quartz
       when "signal"  then cmd_signal(argv)
       when "sim"     then cmd_sim(argv)
       when "tui"     then cmd_tui(argv)
+      when "macro"   then cmd_macro(argv)
       when "tap"
         STDOUT.puts "todo: #{sub}"
         0
@@ -475,6 +477,240 @@ module Quartz
     private def cmd_tui(argv)
       _ = argv
       Quartz::TUI.launch
+    end
+
+    private def cmd_macro(argv)
+      action = argv.shift?
+      case action
+      when nil, "--help", "-h", "help"
+        macro_help
+        return 0
+      when "list", "ls"
+        names = Quartz::Macro.list
+        if names.empty?
+          STDOUT.puts "no macros in #{Quartz::Macro.library_dir}"
+        else
+          names.each { |n| STDOUT.puts n }
+        end
+        0
+      when "show", "cat"
+        name = argv.shift?
+        return macro_usage("show <name>") unless name
+        path = Quartz::Macro.path_for(name)
+        unless ::File.exists?(path)
+          STDERR.puts "macro: not found: #{name}"
+          return 1
+        end
+        STDOUT.puts ::File.read(path)
+        0
+      when "rm", "delete"
+        name = argv.shift?
+        return macro_usage("rm <name>") unless name
+        if Quartz::Macro.delete(name)
+          STDOUT.puts "macro: deleted #{name}"
+          0
+        else
+          STDERR.puts "macro: not found: #{name}"
+          1
+        end
+      when "new"
+        name = argv.shift?
+        return macro_usage("new <name>") unless name
+        if ::File.exists?(Quartz::Macro.path_for(name))
+          STDERR.puts "macro: already exists: #{name}"
+          return 1
+        end
+        steps = [
+          {"press" => YAML::Any.new("down")},
+          {"press" => YAML::Any.new("ok")},
+          {"sleep" => YAML::Any.new(500_i64)},
+          {"screenshot" => YAML::Any.new("/tmp/#{name}.pbm")},
+          {"press" => YAML::Any.new("back")},
+        ] of Hash(String, YAML::Any)
+        path = Quartz::Macro.save(name, steps, "scaffold — edit me")
+        STDOUT.puts "macro: created #{path}"
+        0
+      when "play", "run"
+        name = argv.shift?
+        return macro_usage("play <name> [--speed N] [port]") unless name
+        speed = 1.0
+        if argv.first? == "--speed"
+          argv.shift
+          speed = (argv.shift? || "1").to_f? || 1.0
+        end
+        begin
+          rpc_with_client(argv) do |c|
+            Quartz::Macro.play(c, name, speed) { |line| STDOUT.puts line }
+            STDOUT.puts "macro: done"
+          end
+        rescue ex : Quartz::Macro::Error
+          STDERR.puts "macro: #{ex.message}"
+          return 1
+        end
+        0
+      when "record"
+        name = argv.shift?
+        return macro_usage("record <name> [port]") unless name
+        cmd_macro_record(name, argv)
+      else
+        STDERR.puts "macro: unknown action '#{action}'"
+        macro_help
+        1
+      end
+    end
+
+    private def macro_help : Nil
+      STDERR.puts "usage: quartz macro <action> [args]"
+      STDERR.puts "  list                             list saved macros"
+      STDERR.puts "  show <name>                      print macro YAML"
+      STDERR.puts "  new <name>                       scaffold a blank macro"
+      STDERR.puts "  rm <name>                        delete a macro"
+      STDERR.puts "  play <name> [--speed N] [port]   replay a macro on the device"
+      STDERR.puts "  record <name> [port]             interactive capture (arrows, enter, esc, s=snap, q=save)"
+      STDERR.puts ""
+      STDERR.puts "library: #{Quartz::Macro.library_dir} (override with QUARTZ_MACRO_DIR)"
+    end
+
+    private def macro_usage(tail : String) : Int32
+      STDERR.puts "macro: usage: quartz macro #{tail}"
+      1
+    end
+
+    # Interactive recorder. Puts stdin into raw mode, captures key events,
+    # measures sleep gaps, writes YAML on 'q' or Ctrl-C.
+    private def cmd_macro_record(name : String, argv)
+      if ::File.exists?(Quartz::Macro.path_for(name))
+        STDERR.puts "macro: already exists: #{name} (use 'rm' first, or pick a new name)"
+        return 1
+      end
+      steps = [] of Hash(String, YAML::Any)
+      saved = false
+
+      # Raw-mode stdin — reuse whatever primitive the connect cmd uses.
+      # If stty isn't available (unlikely), fall back to cooked mode w/ warning.
+      stty_saved = `stty -g 2>/dev/null`.chomp
+      has_stty = $?.success?
+      if has_stty
+        system("stty raw -echo -icanon min 1 time 0")
+      else
+        STDERR.puts "macro record: 'stty' not found — cooked-mode capture only"
+      end
+
+      STDOUT.puts "recording '#{name}' — arrows / enter / esc / s=screenshot / l=long-press next / q=save & quit"
+      STDOUT.puts "opening RPC session..."
+      STDOUT.flush
+      last_time = Time.instant
+      shot_n = 0
+      long_next = false
+
+      begin
+        rpc_with_client(argv) do |c|
+          loop do
+            b = STDIN.read_byte
+            break unless b
+            # measure gap since last step
+            now = Time.instant
+            gap_ms = ((now - last_time).total_milliseconds).to_i
+            last_time = now
+            if !steps.empty? && gap_ms >= 100
+              steps << {"sleep" => YAML::Any.new(gap_ms.to_i64)}
+            end
+
+            case b
+            when 0x1b # ESC — could be lone ESC or arrow escape sequence
+              # Try to read 2 more bytes non-blocking-ish
+              b2 = STDIN.read_byte
+              if b2 == 0x5b # '['
+                b3 = STDIN.read_byte
+                key = case b3
+                      when 0x41 then "up"
+                      when 0x42 then "down"
+                      when 0x43 then "right"
+                      when 0x44 then "left"
+                      else nil
+                      end
+                if key
+                  record_key(c, steps, key, long_next)
+                  long_next = false
+                  STDOUT.print "\r  #{key}#{long_next ? " (long)" : ""}\n"
+                end
+              else
+                # lone ESC → back
+                record_key(c, steps, "back", long_next)
+                long_next = false
+                STDOUT.print "\r  back\n"
+              end
+            when 0x0d, 0x0a # enter → ok
+              record_key(c, steps, "ok", long_next)
+              long_next = false
+              STDOUT.print "\r  ok\n"
+            when 0x71 # 'q' → save
+              saved = true
+              break
+            when 0x03 # Ctrl-C → cancel
+              saved = false
+              break
+            when 0x73 # 's' → screenshot
+              path = "/tmp/#{name}-#{shot_n}.pbm"
+              shot_n += 1
+              steps << {"screenshot" => YAML::Any.new(path)}
+              capture_frame(c, path)
+              STDOUT.print "\r  screenshot → #{path}\n"
+            when 0x6c # 'l' → next key is long-press
+              long_next = true
+              STDOUT.print "\r  (long-press armed)\n"
+            else
+              STDOUT.print "\r  (ignored 0x#{b.to_s(16)})\n"
+            end
+            STDOUT.flush
+          end
+        end
+      ensure
+        system("stty #{stty_saved}") if has_stty && !stty_saved.empty?
+      end
+
+      if saved && !steps.empty?
+        path = Quartz::Macro.save(name, steps, "recorded #{Time.local}")
+        STDOUT.puts "\nmacro: saved #{path} (#{steps.size} steps)"
+        0
+      else
+        STDOUT.puts "\nmacro: discarded"
+        0
+      end
+    end
+
+    private def record_key(c : Quartz::RPC::Client, steps, key : String, long : Bool) : Nil
+      k = case key
+          when "up"    then Quartz::RPC::Gui::InputKey::UP
+          when "down"  then Quartz::RPC::Gui::InputKey::DOWN
+          when "left"  then Quartz::RPC::Gui::InputKey::LEFT
+          when "right" then Quartz::RPC::Gui::InputKey::RIGHT
+          when "ok"    then Quartz::RPC::Gui::InputKey::OK
+          when "back"  then Quartz::RPC::Gui::InputKey::BACK
+          else              return
+          end
+      c.gui_send_input(k, Quartz::RPC::Gui::InputType::PRESS)
+      c.gui_send_input(k, long ? Quartz::RPC::Gui::InputType::LONG : Quartz::RPC::Gui::InputType::SHORT)
+      c.gui_send_input(k, Quartz::RPC::Gui::InputType::RELEASE)
+      steps << {(long ? "long" : "press") => YAML::Any.new(key)}
+    end
+
+    private def capture_frame(c : Quartz::RPC::Client, path : String) : Nil
+      got = nil.as(Bytes?)
+      begin
+        c.screen_stream do |frame|
+          got = frame.data
+          c.screen_stream_stop
+          break
+        end
+      rescue IO::Error | Quartz::RPC::Error
+      end
+      data = got
+      return unless data && data.size >= 1024
+      ::File.open(path, "wb") do |f|
+        f.write("P4\n128 64\n".to_slice)
+        f.write(Quartz::Macro.pack_pbm(data))
+      end
     end
 
     private def cmd_rpc(argv)
