@@ -31,4 +31,15 @@ describe Quartz::CLI do
   it "returns 1 when rpc is called without a subaction" do
     Quartz::CLI.run(["rpc"]).should eq 1
   end
+
+  it "exits 2 for build --native when the arm toolchain is absent" do
+    # On hosts without arm-none-eabi-gcc, --native surfaces ToolchainMissing
+    # before any compilation happens. If you install the toolchain locally,
+    # this spec will instead exercise the real native path (and fail on the
+    # missing app dir) — that's expected.
+    if Process.find_executable("arm-none-eabi-gcc").nil? &&
+       !Dir.exists?(File.join(Path.home.to_s, ".ufbt", "current", "toolchain"))
+      Quartz::CLI.run(["build", "--native"]).should eq 2
+    end
+  end
 end

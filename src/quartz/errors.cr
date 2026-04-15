@@ -63,5 +63,17 @@ module Quartz
         super("fap compilation failed:\n#{@stderr}")
       end
     end
+
+    class ToolchainMissing < Error
+      def initialize
+        super("arm-none-eabi-gcc not found. Install a toolchain via ufbt (runs `ufbt update` once) or put `arm-none-eabi-gcc` on PATH.")
+      end
+    end
+
+    class NativeNotImplemented < Error
+      def initialize
+        super("native compile path is not wired yet — see docs/BUILD_NATIVE.md. Drop --native to use ufbt.")
+      end
+    end
   end
 end

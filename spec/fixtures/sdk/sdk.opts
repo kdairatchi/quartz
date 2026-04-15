@@ -1,0 +1,11 @@
+{
+  "sdk_symbols": "SDK_ROOT_DIR/f7_sdk/targets/f7/api_symbols.csv",
+  "cc_args": "-mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16 -mthumb -Wall -Wextra -Werror -Wno-error=deprecated-declarations -Wno-address-of-packed-member -Wredundant-decls -Wdouble-promotion -Wundef -fdata-sections -ffunction-sections -Wa,-gdwarf-sections -fsingle-precision-constant -fno-math-errno -g -Os -mword-relocations -mlong-calls -fno-common -nostdlib -D_GNU_SOURCE -DFW_CFG_default -D\"M_MEMORY_FULL(x)=abort()\" -DSTM32WB -DSTM32WB55xx -DUSE_FULL_ASSERT -DUSE_FULL_LL_DRIVER -ISDK_ROOT_DIR/f7_sdk -ISDK_ROOT_DIR/f7_sdk/furi",
+  "cpp_args": "-std=c++20 -fno-rtti -fno-use-cxa-atexit -fno-exceptions -fno-threadsafe-statics -ftemplate-depth=4096 -mcpu=cortex-m4 -mfloat-abi=hard -mfpu=fpv4-sp-d16 -mthumb -Wall -Wextra -Werror -Wno-error=deprecated-declarations -Wno-address-of-packed-member -Wredundant-decls -Wdouble-promotion -Wundef -fdata-sections -ffunction-sections -Wa,-gdwarf-sections -fsingle-precision-constant -fno-math-errno -g -Os -mword-relocations -mlong-calls -fno-common -nostdlib -D_GNU_SOURCE -ISDK_ROOT_DIR/f7_sdk -ISDK_ROOT_DIR/f7_sdk/furi",
+  "linker_args": "-mcpu=cortex-m4 -mthumb -Wl,--gc-sections -specs=nano.specs -TSDK_ROOT_DIR/f7_sdk/targets/f7/application_ext.ld -Xlinker -Map=SDK_MAP_FILE_SUBST.map -Wl,-eSDK_APP_EP_SUBST",
+  "linker_libs": "m gcc stdc++ supc++",
+  "app_ep_subst": "SDK_APP_EP_SUBST",
+  "sdk_path_subst": "SDK_ROOT_DIR",
+  "map_file_subst": "SDK_MAP_FILE_SUBST",
+  "hardware": "7"
+}

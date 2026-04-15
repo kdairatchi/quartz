@@ -418,15 +418,19 @@ module Quartz
       app_dir = "."
       variant = Quartz::SDK::Variant::Stock
       channel = "release"
+      watch = false
+      native = false
 
       parser = OptionParser.new
-      parser.banner = "usage: quartz build [dir] [--variant stock|unleashed|momentum|roguemaster] [--channel release|rc|dev]"
+      parser.banner = "usage: quartz build [dir] [--variant stock|unleashed|momentum|roguemaster] [--channel release|rc|dev] [--watch] [--native]"
       parser.on("--variant NAME", "firmware variant (default: stock)") do |v|
         variant = Quartz::SDK::Variant.parse(v)
       end
       parser.on("--channel CH", "SDK channel (default: release)") do |c|
         channel = c
       end
+      parser.on("--watch", "rebuild on source change") { watch = true }
+      parser.on("--native", "compile directly via arm-none-eabi-gcc (experimental, not wired)") { native = true }
       show_help = false
       parser.on("-h", "--help", "show usage") do
         STDOUT.puts parser
@@ -446,14 +450,40 @@ module Quartz
         STDOUT.puts "sdk: #{sdk_path}"
       rescue ex : Quartz::SDK::DownloadFailed
         STDERR.puts "sdk: #{ex.message}"
-        STDERR.puts "build: continuing — ufbt has its own SDK cache"
+        STDERR.puts "build: continuing — ufbt has its own SDK cache" unless native
       end
 
       driver = Quartz::Build::Driver.new(app_dir, variant, channel, cache)
-      result = driver.compile
-      STDOUT.puts "built: #{result.fap_path}"
+
+      if watch && native
+        STDERR.puts "build: --watch + --native not supported yet"
+        return 2
+      end
+
+      if native
+        result = driver.compile_native
+        STDOUT.puts "built (native): #{result.fap_path}"
+      elsif watch
+        Quartz::Build::Watcher.new(driver).run do |result|
+          case result
+          when Quartz::Build::CompiledFap
+            STDOUT.puts "built: #{result.fap_path}"
+          when Exception
+            STDERR.puts "build: #{result.message}"
+          end
+        end
+      else
+        result = driver.compile
+        STDOUT.puts "built: #{result.fap_path}"
+      end
       0
     rescue ex : Quartz::Build::UfbtMissing
+      STDERR.puts "build: #{ex.message}"
+      2
+    rescue ex : Quartz::Build::ToolchainMissing
+      STDERR.puts "build: #{ex.message}"
+      2
+    rescue ex : Quartz::Build::NativeNotImplemented
       STDERR.puts "build: #{ex.message}"
       2
     rescue ex : Quartz::Build::Error
@@ -882,7 +912,7 @@ module Quartz
           end
         end
       ensure
-        system("stty #{stty_saved}") if has_stty && !stty_saved.empty?
+        Process.run("stty", [stty_saved], input: Process::Redirect::Inherit) if has_stty && !stty_saved.empty?
       end
 
       if saved && !steps.empty?

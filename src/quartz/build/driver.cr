@@ -34,6 +34,114 @@ module Quartz
         @cache = cache || Quartz::SDK::Cache.new
       end
 
+      # End-to-end native compile using only arm-none-eabi-gcc + the cached SDK.
+      # No ufbt. Wires SdkOpts → Toolchain → Sources → Compiler → Linker →
+      # FapPacker. Emits a byte-layout-correct .fap under <app_dir>/dist/.
+      #
+      # Not all SDK metadata is surfaced yet — api_version is 0, and plugin
+      # manifests aren't distinguished from APP manifests. Good enough to
+      # produce a loadable .fap for a simple standalone app; richer metadata
+      # lands as a follow-up.
+      def compile_native : CompiledFap
+        # Check the toolchain first so the error message is about the real
+        # blocker (no arm-none-eabi-gcc) before we complain about the app dir.
+        toolchain = Toolchain.resolve
+        ensure_app_dir!
+
+        sdk_root = @cache.resolve(@variant, @channel)
+        opts_path = ::File.join(sdk_root.to_s, "sdk_headers", "sdk.opts")
+        opts = SdkOpts.load(opts_path)
+
+        api_major = 0_u16
+        api_minor = 0_u16
+        sym_path = opts.sdk_symbols_path(sdk_root.to_s)
+        if ::File.exists?(sym_path)
+          api = ApiSymbols.load(sym_path)
+          api_major = api.api_major
+          api_minor = api.api_minor
+        else
+          Quartz::Log.warn { "api_symbols.csv not found at #{sym_path}; manifest api_version=0.0" }
+        end
+
+        fam_path = (@app_dir / "application.fam").to_s
+        entries = Quartz::FAM::Parser.parse(::File.read(fam_path))
+        entry = entries.find { |e| !e.appid.nil? }
+        raise Quartz::Build::Error.new("no App(appid=...) in #{fam_path}") unless entry
+        appid = entry.appid.not_nil!
+
+        # Native build only knows how to lay out a standalone EXTERNAL app.
+        # PLUGIN apps export a per-extension symbol descriptor instead of an
+        # entry_point and need different link rules; SYSTEM/SERVICE/DEBUG
+        # apptypes are built into the firmware image, not loaded as .fap.
+        # Surface that explicitly rather than emit a broken artifact.
+        case entry.apptype
+        when nil, "EXTERNAL", "APP"
+          # ok — APP is treated as EXTERNAL by ufbt for fap output too.
+        when "PLUGIN"
+          raise Quartz::Build::Error.new(
+            "apptype=PLUGIN not supported by --native yet (no extension descriptor support); " \
+            "fall back to ufbt for #{appid}")
+        else
+          raise Quartz::Build::Error.new(
+            "apptype=#{entry.apptype} is built into the firmware, not as a .fap (#{appid})")
+        end
+
+        src_files = Sources.new(@app_dir.to_s, entry.sources).resolve
+        raise Quartz::Build::Error.new("no C/C++ sources under #{@app_dir}") if src_files.empty?
+
+        work_dir = (@app_dir / ".quartz").to_s
+        FileUtils.mkdir_p(work_dir)
+
+        obj_dir = ::File.join(work_dir, "obj")
+        compiler = Compiler.new(toolchain, opts, sdk_root.to_s, obj_dir)
+        objects = compiler.compile_all(src_files)
+
+        elf_path = ::File.join(work_dir, "#{appid}.elf")
+        entry_point = entry.entry_point || "#{appid}_app"
+        Linker.new(toolchain, opts, sdk_root.to_s).link(objects, elf_path, entry_point)
+
+        dist_dir = (@app_dir / "dist").to_s
+        FileUtils.mkdir_p(dist_dir)
+        fap_path = ::File.join(dist_dir, "#{appid}.fap")
+
+        stack_size = (entry.raw["stack_size"]?.try(&.to_u16?) || 2048_u16)
+
+        # Optional 1bpp icon. Only attempt PNG decode if the .fam declares
+        # `fap_icon=` and the file is on disk; oversize packed bitmaps would
+        # blow the manifest's 32-byte budget, so skip with a warn rather than
+        # raise — caller can still ship without an icon.
+        icon_bytes : Bytes? = nil
+        if icon_rel = entry.icon
+          icon_path = (@app_dir / icon_rel).to_s
+          if ::File.exists?(icon_path)
+            begin
+              _w, _h, packed = Quartz::PNG.decode_icon(icon_path)
+              if packed.size <= FapManifest::MAX_ICON_SIZE
+                icon_bytes = packed
+              else
+                Quartz::Log.warn { "icon #{icon_path} packs to #{packed.size}B (>32B); manifest will omit it" }
+              end
+            rescue ex
+              Quartz::Log.warn { "icon decode failed for #{icon_path}: #{ex.message}; manifest will omit it" }
+            end
+          else
+            Quartz::Log.warn { "icon not found: #{icon_path}" }
+          end
+        end
+
+        manifest = FapManifest.new(
+          name: entry.name || appid,
+          api_major: api_major,
+          api_minor: api_minor,
+          hardware_target: opts.hardware.to_u16? || 0_u16,
+          stack_size: stack_size,
+          icon: icon_bytes,
+        )
+        FapPacker.new(toolchain).pack(elf_path, manifest, fap_path)
+
+        CompiledFap.new(Path[fap_path], @app_dir, @variant, @channel)
+      end
+
       def compile : CompiledFap
         ensure_app_dir!
         ensure_ufbt!
