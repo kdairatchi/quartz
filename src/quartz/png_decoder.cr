@@ -1,4 +1,5 @@
 require "compress/zlib"
+require "process"
 
 module Quartz
   module PNG
@@ -149,6 +150,22 @@ module Quartz
       rgba
     end
 
+    # Shell out to `heatshrink -e -w 8 -l 4` via stdin/stdout (no temp files).
+    # Returns nil when the binary is missing or the process exits non-zero.
+    private def heatshrink_compress(data : Bytes) : Bytes?
+      output = IO::Memory.new
+      status = Process.run(
+        "heatshrink", ["-e", "-w", "8", "-l", "4"],
+        input: IO::Memory.new(data),
+        output: output,
+        error: Process::Redirect::Inherit,
+      )
+      return nil unless status.success?
+      output.to_slice
+    rescue
+      nil
+    end
+
     private def paeth(a : UInt8, b : UInt8, c : UInt8) : UInt8
       ai = a.to_i32; bi = b.to_i32; ci = c.to_i32
       p = ai + bi - ci
@@ -156,6 +173,43 @@ module Quartz
       pb = (p - bi).abs
       pc = (p - ci).abs
       (pa <= pb && pa <= pc ? ai : (pb <= pc ? bi : ci)).to_u8
+    end
+
+    # Encode a Flipper app icon PNG into the heatshrink2-compressed bytes the
+    # FAP manifest icon[] field expects.
+    #
+    # Mirrors ufbt's icon.py pipeline:
+    #   PNG → 1bpp → invert → XBM (LSB-first, drawing pixels = 1-bit) →
+    #   heatshrink -e -w 8 -l 4
+    #
+    # Requires `heatshrink` on PATH (apt install heatshrink).
+    # Returns nil when heatshrink is unavailable or compression fails.
+    def encode_icon_heatshrink(path : String) : Bytes?
+      img = decode(::File.read(path).to_slice)
+      row_bytes = (img.width + 7) // 8
+
+      # XBM is LSB-first: bit (x & 7) of byte (x/8) = pixel x.
+      # ufbt inverts the image before packing, so dark PNG pixels (the drawing)
+      # become foreground 1-bits in the XBM byte stream.
+      xbm = Bytes.new(row_bytes * img.height, 0x00_u8)
+      (0...img.height).each do |y|
+        (0...img.width).each do |x|
+          off = (y * img.width + x) * 4
+          r  = img.rgba[off].to_i32
+          gc = img.rgba[off + 1].to_i32
+          bc = img.rgba[off + 2].to_i32
+          ac = img.rgba[off + 3].to_i32
+          luma = (r * 299 + gc * 587 + bc * 114) // 1000
+          if ac >= 128 && luma < 128
+            xbm[y * row_bytes + (x // 8)] |= (1_u8 << (x & 7))
+          end
+        end
+      end
+
+      heatshrink_compress(xbm)
+    rescue ex
+      Quartz::Log.debug { "encode_icon_heatshrink failed: #{ex.message}" }
+      nil
     end
 
     # Decode a Flipper app icon PNG and return the 1bpp packed bytes the

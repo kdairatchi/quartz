@@ -106,26 +106,31 @@ module Quartz
 
         stack_size = (entry.raw["stack_size"]?.try(&.to_u16?) || 2048_u16)
 
-        # Optional 1bpp icon. Only attempt PNG decode if the .fam declares
-        # `fap_icon=` and the file is on disk; oversize packed bitmaps would
-        # blow the manifest's 32-byte budget, so skip with a warn rather than
-        # raise — caller can still ship without an icon.
+        # Encode the app icon via heatshrink2 (shells out to `heatshrink -e -w 8 -l 4`).
+        # Pipeline: PNG → invert → XBM (LSB-first) → heatshrink2(w=8,l=4).
+        # NOTE: bit polarity has not been validated against a live ufbt .fap binary.
+        #       If the icon looks inverted on-device, flip the luma condition in
+        #       Quartz::PNG.encode_icon_heatshrink (luma >= 128 instead of < 128).
         icon_bytes : Bytes? = nil
         if icon_rel = entry.icon
           icon_path = (@app_dir / icon_rel).to_s
           if ::File.exists?(icon_path)
             begin
-              _w, _h, packed = Quartz::PNG.decode_icon(icon_path)
-              if packed.size <= FapManifest::MAX_ICON_SIZE
-                icon_bytes = packed
+              compressed = Quartz::PNG.encode_icon_heatshrink(icon_path)
+              if compressed
+                if compressed.size <= FapManifest::MAX_ICON_SIZE
+                  icon_bytes = compressed
+                else
+                  Quartz::Log.warn { "icon compressed to #{compressed.size}B > MAX_ICON_SIZE(#{FapManifest::MAX_ICON_SIZE}); omitting" }
+                end
               else
-                Quartz::Log.warn { "icon #{icon_path} packs to #{packed.size}B (>32B); manifest will omit it" }
+                Quartz::Log.warn { "heatshrink not available; icon omitted (apt install heatshrink)" }
               end
             rescue ex
-              Quartz::Log.warn { "icon decode failed for #{icon_path}: #{ex.message}; manifest will omit it" }
+              Quartz::Log.warn { "icon encode failed: #{ex.message}; omitting" }
             end
           else
-            Quartz::Log.warn { "icon not found: #{icon_path}" }
+            Quartz::Log.warn { "icon not found: #{icon_path}; omitting" }
           end
         end
 
