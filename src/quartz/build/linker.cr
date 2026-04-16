@@ -24,12 +24,17 @@ module Quartz
 
       # Link `objects` into `output` ELF, declaring `app_entry_point` as the
       # symbol the firmware loader will call. Writes a `.map` next to `output`.
-      def link(objects : Array(String), output : String, app_entry_point : String) : String
+      #
+      # `extra_objects` are appended after the app objects — pass the path to
+      # `libflipperapi.a` (from StubGenerator) here to satisfy firmware-API
+      # references without embedding real firmware code.
+      def link(objects : Array(String), output : String, app_entry_point : String,
+               extra_objects : Array(String) = [] of String) : String
         raise Quartz::Build::Error.new("link: no object files") if objects.empty?
         map_file = strip_ext(output)
         flags = @opts.linker_args_for(@sdk_root, app_entry_point, map_file)
         libs = @opts.linker_libs.map { |l| "-l#{l}" }
-        args = flags + ["-o", output] + objects + libs
+        args = flags + ["-o", output] + objects + extra_objects + libs
 
         status, out = invoke(@toolchain.gcc, args)
         unless status == 0
@@ -39,11 +44,12 @@ module Quartz
       end
 
       # Build the (program, args) pair without running it — handy for specs.
-      def command_for(objects : Array(String), output : String, app_entry_point : String) : {String, Array(String)}
+      def command_for(objects : Array(String), output : String, app_entry_point : String,
+                      extra_objects : Array(String) = [] of String) : {String, Array(String)}
         map_file = strip_ext(output)
         flags = @opts.linker_args_for(@sdk_root, app_entry_point, map_file)
         libs = @opts.linker_libs.map { |l| "-l#{l}" }
-        {@toolchain.gcc, flags + ["-o", output] + objects + libs}
+        {@toolchain.gcc, flags + ["-o", output] + objects + extra_objects + libs}
       end
 
       private def strip_ext(path : String) : String

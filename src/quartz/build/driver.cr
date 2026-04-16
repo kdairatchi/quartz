@@ -54,6 +54,7 @@ module Quartz
 
         api_major = 0_u16
         api_minor = 0_u16
+        api = nil.as(ApiSymbols?)
         sym_path = opts.sdk_symbols_path(sdk_root.to_s)
         if ::File.exists?(sym_path)
           api = ApiSymbols.load(sym_path)
@@ -96,9 +97,24 @@ module Quartz
         compiler = Compiler.new(toolchain, opts, sdk_root.to_s, obj_dir)
         objects = compiler.compile_all(src_files)
 
+        # Generate weak-symbol stubs for firmware API references so the full
+        # linker pass can resolve them. The stub .a is appended after app
+        # objects; the firmware loader patches real addresses at FAP load time.
+        stub_objects = [] of String
+        if (a = api) && a.has_symbols?
+          stub_dir = ::File.join(sdk_root.to_s, "stub")
+          begin
+            stub_lib = StubGenerator.new(toolchain).generate(a, stub_dir)
+            stub_objects << stub_lib
+            Quartz::Log.debug { "using firmware stub library: #{stub_lib}" }
+          rescue ex
+            Quartz::Log.warn { "stub generation skipped: #{ex.message}; undefined firmware symbols may cause linker errors" }
+          end
+        end
+
         elf_path = ::File.join(work_dir, "#{appid}.elf")
         entry_point = entry.entry_point || "#{appid}_app"
-        Linker.new(toolchain, opts, sdk_root.to_s).link(objects, elf_path, entry_point)
+        Linker.new(toolchain, opts, sdk_root.to_s).link(objects, elf_path, entry_point, stub_objects)
 
         dist_dir = (@app_dir / "dist").to_s
         FileUtils.mkdir_p(dist_dir)

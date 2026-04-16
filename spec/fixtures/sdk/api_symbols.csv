@@ -8,3 +8,8 @@ Header,+,applications/services/cli/cli_vcp.h,,
 Header,+,applications/services/dialogs/dialogs.h,,
 Header,+,applications/services/dolphin/dolphin.h,,
 Header,+,applications/services/expansion/expansion.h,,
+Function,+,furi_record_open,FuriRecord*,"const char*"
+Function,+,furi_record_close,void,"const char*"
+Function,-,furi_old_removed_api,void,
+Variable,+,furi_hal_rtc_datetime,,
+Variable,-,furi_deprecated_var,,

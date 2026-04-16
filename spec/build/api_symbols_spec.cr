@@ -38,4 +38,42 @@ describe Quartz::Build::ApiSymbols do
       Quartz::Build::ApiSymbols.load("spec/fixtures/sdk/does_not_exist.csv")
     end
   end
+
+  it "parses Function entries with status +" do
+    raw = "entry,status,name,type,params\nVersion,+,1.0,,\n" \
+          "Function,+,furi_record_open,,\nFunction,+,furi_mutex_alloc,,\n"
+    api = Quartz::Build::ApiSymbols.parse(raw)
+    api.functions.should eq ["furi_record_open", "furi_mutex_alloc"]
+    api.variables.should be_empty
+  end
+
+  it "excludes Function entries with status -" do
+    raw = "entry,status,name,type,params\nVersion,+,1.0,,\n" \
+          "Function,-,furi_old_removed,,\n"
+    api = Quartz::Build::ApiSymbols.parse(raw)
+    api.functions.should be_empty
+  end
+
+  it "parses Variable entries with status +" do
+    raw = "entry,status,name,type,params\nVersion,+,1.0,,\n" \
+          "Variable,+,furi_hal_rtc_datetime,,\n"
+    api = Quartz::Build::ApiSymbols.parse(raw)
+    api.variables.should eq ["furi_hal_rtc_datetime"]
+  end
+
+  it "has_symbols? is true when functions or variables present" do
+    api = Quartz::Build::ApiSymbols.new(1_u16, 0_u16, ["func_a"], [] of String)
+    api.has_symbols?.should be_true
+    api2 = Quartz::Build::ApiSymbols.new(1_u16, 0_u16)
+    api2.has_symbols?.should be_false
+  end
+
+  it "loads Function and Variable entries from the fixture" do
+    api = Quartz::Build::ApiSymbols.load("spec/fixtures/sdk/api_symbols.csv")
+    api.functions.should contain "furi_record_open"
+    api.functions.should contain "furi_record_close"
+    api.functions.should_not contain "furi_old_removed_api"  # status "-"
+    api.variables.should contain "furi_hal_rtc_datetime"
+    api.variables.should_not contain "furi_deprecated_var"   # status "-"
+  end
 end
