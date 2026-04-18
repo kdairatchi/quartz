@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source srcset="assets/banner.webp" type="image/webp">
+    <img src="assets/banner.jpg" alt="quartz — Crystal-native dev framework for Flipper Zero" width="100%">
+  </picture>
+</p>
+
 # quartz
 
 [![ci](https://github.com/kdairatchi/quartz/actions/workflows/ci.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/ci.yml)
