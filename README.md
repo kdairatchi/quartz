@@ -9,14 +9,12 @@
 
 [![ci](https://github.com/kdairatchi/quartz/actions/workflows/ci.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/ci.yml)
 [![security](https://github.com/kdairatchi/quartz/actions/workflows/security.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/security.yml)
-[![docs](https://github.com/kdairatchi/quartz/actions/workflows/docs.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/docs.yml)
 [![crystal](https://img.shields.io/badge/crystal-1.19.1-000?logo=crystal)](https://crystal-lang.org)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Crystal-native dev framework for Flipper Zero.
 
-Docs: <https://prowlrbot.com/quartz> (mirror: <https://kdairatchi.github.io/quartz>).
-Built with [hwaro](https://github.com/hahwul/hwaro); see `site/` and `scripts/build-site.sh`.
+Docs are the README + [ROADMAP.md](ROADMAP.md) + [docs/](docs/). A standalone docs site lands with [shipr](https://github.com/kdairatchi/shipr) in a later phase.
 
 ## Why quartz?
 
