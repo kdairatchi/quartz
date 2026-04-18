@@ -137,6 +137,10 @@ What's coming (see [ROADMAP.md](ROADMAP.md)):
 - **Phase 4** — signal capture/replay + federated `.sig` taps
 - **Phase 5** — TUI + editor extensions
 
+## Security
+
+Report suspected vulnerabilities privately — see [SECURITY.md](SECURITY.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
