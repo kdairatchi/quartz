@@ -1,0 +1,70 @@
+<p>Generated from <code>src/quartz/cli.cr</code>. All subcommands: <code>init connect repl devices build rpc sim signal tap</code>.</p>
+<h2 id="global-flags">Global flags</h2>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-h</code>, <code>--help</code></td>
+<td>Print help and exit</td>
+</tr>
+<tr>
+<td><code>--version</code></td>
+<td>Print version and exit</td>
+</tr>
+<tr>
+<td><code>-v</code> alone</td>
+<td>Print version (legacy)</td>
+</tr>
+<tr>
+<td><code>-v</code> / <code>-vv</code> / <code>-vvv</code></td>
+<td>Increase log verbosity (overrides <code>QUARTZ_LOG</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="status-legend">Status legend</h2>
+<ul>
+<li><strong>works</strong> — usable today</li>
+<li><strong>stub</strong>  — prints <code>todo</code> / <code>not yet implemented</code></li>
+<li><strong>partial</strong> — some actions work, others stub</li>
+</ul>
+<h2 id="subcommands">Subcommands</h2>
+<h3 id="quartz-devices-works"><code>quartz devices</code> — works</h3>
+<p>List attached Flipper devices. Enumerates <code>/dev/ttyACM*</code> on Linux/macOS.</p>
+<pre><code>PORT          NAME        SERIAL      VARIANT
+/dev/ttyACM0  flipper     flip_xxxx   momentum
+</code></pre>
+<p>Exit codes: <code>0</code> success, <code>2</code> platform not implemented.</p>
+<h3 id="quartz-rpc-ping-port-works"><code>quartz rpc ping [port]</code> — works</h3>
+<p>Round-trips a protobuf <code>Main</code> ping over serial framing. Default port is <code>Quartz::Serial::DEFAULT_PATH</code>. Prints the echoed payload as hex.</p>
+<pre><code class="language-sh hljs">quartz rpc ping /dev/ttyACM0
+</code></pre>
+<h3 id="quartz-build-dir-variant-channel-works"><code>quartz build [dir] [--variant] [--channel]</code> — works</h3>
+<p>Wraps <code>ufbt</code>. Resolves the SDK via <code>Quartz::SDK::Cache</code>, then invokes <code>Quartz::Build::Driver#compile</code>. Prints <code>built: &lt;fap_path&gt;</code>.</p>
+<p>Flags:</p>
+<ul>
+<li><code>--variant stock|unleashed|momentum|roguemaster</code> (default <code>stock</code>)</li>
+<li><code>--channel release|rc|dev</code> (default <code>release</code>)</li>
+</ul>
+<p>Requires <code>ufbt</code> on PATH.</p>
+<h3 id="quartz-signal-ltinfoidgt-ltpathgt-works-data-only"><code>quartz signal &lt;info|id&gt; &lt;path&gt;</code> — works (data-only)</h3>
+<p>Parses <code>.sub</code>, <code>.nfc</code>, <code>.ir</code>, <code>.ibtn</code>, <code>.rfid</code>. Prints fields or the canonical content id <code>q1:sha256:...</code>. Replay / emit is gated — see <a href="/legal/">Legal</a>.</p>
+<h3 id="quartz-sim-run-ltpathgt-partial"><code>quartz sim [run &lt;path&gt;]</code> — partial</h3>
+<p><code>quartz sim</code> (no args) prints help. <code>quartz sim run</code> is a stub for phase 3.1 — today the simulator is Crystal-DSL only (see <code>examples/sim-counter</code>).</p>
+<h3 id="quartz-init-dir-stub"><code>quartz init [dir]</code> — stub</h3>
+<p>Will scaffold a FAP at <code>dir</code>. Currently prints a placeholder.</p>
+<h3 id="quartz-connect-ltportgt-stub"><code>quartz connect &lt;port&gt;</code> — stub</h3>
+<p>Will attach to a device over serial for an interactive session. Currently prints a placeholder.</p>
+<h3 id="quartz-repl-stub"><code>quartz repl</code> — stub</h3>
+<p>Interactive Crystal REPL against the connected device. Planned.</p>
+<h3 id="quartz-tap-stub"><code>quartz tap</code> — stub</h3>
+<p>Federated signal tap — planned for Phase 4.</p>
+<h2 id="environment">Environment</h2>
+<ul>
+<li><code>QUARTZ_LOG</code> — <code>error|warn|info|debug|trace</code> (overridden by <code>-v</code> flags)</li>
+<li><code>XDG_CONFIG_HOME</code> — location of <code>quartz/config.yml</code></li>
+</ul>

@@ -1,0 +1,37 @@
+<p>Everything lives under the top-level <code>Quartz</code> module.</p>
+<h2 id="transport-quartzserial-quartzsimulatortransport-quartztransportble">Transport — <code>Quartz::Serial</code>, <code>Quartz::Simulator::Transport</code>, <code>Quartz::Transport::BLE</code></h2>
+<p>Thin byte channels used by RPC. <code>Serial</code> uses termios raw mode with VMIN/VTIME. <code>Sim</code> is in-memory for tests. <code>BLE</code> is an interface-only stub (raises <code>NotImplementedError</code>).</p>
+<p>Source: <code>src/quartz/transport/</code>.</p>
+<h2 id="rpc-quartzrpc">RPC — <code>Quartz::RPC</code></h2>
+<p>Varint framing + protobuf envelope for Flipper's Main protocol. Ships with a working <code>Client#ping</code>. Message types live in <code>src/quartz/rpc/messages.cr</code> and <code>pb.cr</code>.</p>
+<p>Source: <code>src/quartz/rpc/</code> (<code>client.cr</code>, <code>frame.cr</code>, <code>messages.cr</code>, <code>pb.cr</code>, <code>varint.cr</code>).</p>
+<h2 id="sdk-quartzsdk">SDK — <code>Quartz::SDK</code></h2>
+<p>Firmware SDK cache and variant registry. Supports <code>stock | unleashed | momentum | roguemaster</code> across <code>release | rc | dev</code> channels. Downloads are deferred to <code>ufbt</code>'s own cache when direct fetch fails.</p>
+<p>Source: <code>src/quartz/sdk/</code> (<code>cache.cr</code>, <code>downloader.cr</code>, <code>manifest.cr</code>, <code>variant.cr</code>).</p>
+<h2 id="build-quartzbuilddriver">Build — <code>Quartz::Build::Driver</code></h2>
+<p><code>Driver#compile</code> invokes <code>ufbt</code> against a resolved SDK path and returns the emitted <code>.fap</code> path. Errors raise <code>Quartz::Build::UfbtMissing</code> or <code>Quartz::Build::Error</code>.</p>
+<p>Source: <code>src/quartz/build/driver.cr</code>.</p>
+<h2 id="fam-quartzfamparser">FAM — <code>Quartz::FAM::Parser</code></h2>
+<p><code>application.fam</code> tokenizer. Parse-only — never executes Python.</p>
+<p>Source: <code>src/quartz/fam/parser.cr</code>.</p>
+<h2 id="signal-quartzsignal">Signal — <code>Quartz::Signal</code></h2>
+<p>Data-only parsers for <code>.sub</code>, <code>.nfc</code>, <code>.ir</code>, <code>.ibtn</code>, <code>.rfid</code> plus the canonical <code>ContentId</code> (q1:sha256 of the normalized form). <code>Signal::Trust</code> and <code>Signal::Legal</code> enforce the transmit gate.</p>
+<p>Source: <code>src/quartz/signal/</code> (<code>sub_ghz.cr</code>, <code>nfc.cr</code>, <code>infrared.cr</code>, <code>ibutton.cr</code>, <code>rfid.cr</code>, <code>fff.cr</code>, <code>content_id.cr</code>, <code>trust.cr</code>, <code>legal.cr</code>, <code>tap.cr</code>).</p>
+<h2 id="simulator-quartzsimulator">Simulator — <code>Quartz::Simulator</code></h2>
+<p>Host-side furi-HAL shim: GUI buffer, input events, storage, notification, radio stubs. Radio stubs record calls but never transmit.</p>
+<p>Source: <code>src/quartz/simulator/</code> (<code>app.cr</code>, <code>context.cr</code>, <code>hal.cr</code>).</p>
+<h2 id="ai-quartzai">AI — <code>Quartz::AI</code></h2>
+<p>Router with Ollama backend live, Claude backend stubbed. Used by the planned REPL for signal summarization.</p>
+<p>Source: <code>src/quartz/ai/</code> (<code>router.cr</code>, <code>ollama.cr</code>, <code>claude.cr</code>).</p>
+<h2 id="ext-quartzext">Ext — <code>Quartz::Ext</code></h2>
+<p>Extension surface for third-party plugins (editor integration, custom parsers). See <a href="/extending/">Extending</a>.</p>
+<p>Source: <code>src/quartz/ext/</code>.</p>
+<h2 id="cli-quartzcli">CLI — <code>Quartz::CLI</code></h2>
+<p>Argument dispatch. See <a href="/cli/">CLI Reference</a>.</p>
+<p>Source: <code>src/quartz/cli.cr</code>, <code>src/quartz/cli/verbose.cr</code>.</p>
+<h2 id="cross-cutting">Cross-cutting</h2>
+<ul>
+<li><code>Quartz::Config</code> — YAML config loader (<code>~/.config/quartz/config.yml</code>)</li>
+<li><code>Quartz::QLog</code> — structured logging with verbosity levels</li>
+<li><code>Quartz::Error</code> — base exception hierarchy</li>
+</ul>

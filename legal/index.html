@@ -1,0 +1,48 @@
+<h1 id="quartz-signal-legal-gate">Quartz Signal Legal Gate</h1>
+<p>Capturing radio, NFC, IR, RFID, and iButton signals is generally a passive act.
+<strong>Retransmitting</strong> them can cross legal lines depending on jurisdiction:</p>
+<ul>
+<li>Unauthorized transmission on licensed bands (FCC Part 15, CEPT, etc.)</li>
+<li>Unauthorized access to access-control systems (CFAA, Computer Misuse Act)</li>
+<li>Wire fraud when used against payment or identity tokens</li>
+<li>Breach of contract / trespass against corporate facilities</li>
+</ul>
+<p>Quartz does not — and cannot — make these determinations for you. What it
+<em>does</em> do is force an explicit, two-factor acknowledgement before any replay
+code path runs.</p>
+<h2 id="the-two-gates">The two gates</h2>
+<p>Both must pass or <code>Quartz::Signal::Legal.replay!</code> raises <code>LegalError</code>:</p>
+<ol>
+<li>
+<p><strong>ACK env var</strong></p>
+<pre><code>export QUARTZ_REPLAY_ACK=I_OWN_THIS_SIGNAL
+</code></pre>
+<p>Session-scoped. Typing the token is the operator's attestation that they
+own or are authorized to transmit the signal in question. The literal
+string is chosen to be inconvenient to set accidentally.</p>
+</li>
+<li>
+<p><strong>Per-signal confirmation callback</strong></p>
+<pre><code class="language-crystal hljs">Quartz::Signal::Legal.on_confirm do |kind, opts|
+  prompt_user(&quot;Replay #{kind} #{opts.inspect}? [y/N]&quot;) == &quot;y&quot;
+end
+</code></pre>
+<p>A programmatic hook; in CLIs this is usually a y/N prompt, in test
+harnesses a stubbed <code>true</code>, in services a policy engine.</p>
+</li>
+</ol>
+<h2 id="call-sites">Call sites</h2>
+<p>Every transmit / emulate / clone / write primitive must top-call:</p>
+<pre><code class="language-crystal hljs">Quartz::Signal::Legal.replay!(:sub_ghz, {&quot;name&quot; =&gt; capture.name})
+</code></pre>
+<p>If you add a new replay path, add its kind to <code>Legal::KINDS</code> and wire the
+gate. Do not ship a replay primitive without it.</p>
+<h2 id="what-the-gate-does-not-protect-against">What the gate does NOT protect against</h2>
+<ul>
+<li>Lying in the confirm callback</li>
+<li>Setting the ACK token under false pretenses</li>
+<li>Jurisdictional differences this doc does not enumerate</li>
+<li>Downstream misuse of captures shared via federated taps</li>
+</ul>
+<p>The gate is a speed bump and an audit trail, not a compliance program. The
+operator is responsible for the law that applies to them.</p>

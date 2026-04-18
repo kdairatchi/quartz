@@ -1,0 +1,31 @@
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li>Crystal <code>&gt;= 1.19.1</code></li>
+<li>A Flipper Zero (optional for parser-only work)</li>
+<li><code>ufbt</code> on PATH if you want <code>quartz build</code> to compile FAPs</li>
+</ul>
+<h2 id="build-from-source">Build from source</h2>
+<pre><code class="language-sh hljs">git clone https://github.com/kdairatchi/quartz
+cd quartz
+shards install
+shards build quartz --release
+</code></pre>
+<p>The binary lands at <code>./bin/quartz</code>.</p>
+<h2 id="first-commands">First commands</h2>
+<pre><code class="language-sh hljs">./bin/quartz --version
+./bin/quartz devices
+./bin/quartz rpc ping /dev/ttyACM0
+</code></pre>
+<h2 id="parse-a-signal-file">Parse a signal file</h2>
+<p>Signal parsers are data-only. They never transmit.</p>
+<pre><code class="language-sh hljs">./bin/quartz signal info ./examples/signals/foo.sub
+./bin/quartz signal id   ./examples/signals/foo.sub
+</code></pre>
+<h2 id="build-a-fap">Build a FAP</h2>
+<pre><code class="language-sh hljs">./bin/quartz build ./my-app --variant momentum --channel release
+</code></pre>
+<p>Variants: <code>stock</code>, <code>unleashed</code>, <code>momentum</code>, <code>roguemaster</code>. Channels: <code>release</code>, <code>rc</code>, <code>dev</code>.</p>
+<h2 id="host-side-simulator">Host-side simulator</h2>
+<p>See <a href="/architecture/">Architecture</a> and <code>examples/sim-counter</code> in the repo for a working Crystal-DSL app.</p>
+<h2 id="config-file">Config file</h2>
+<p>quartz reads <code>~/.config/quartz/config.yml</code> (respects <code>$XDG_CONFIG_HOME</code>). See <a href="/configuration/">Configuration</a>.</p>
