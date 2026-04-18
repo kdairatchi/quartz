@@ -13,7 +13,7 @@ weight = 10
 ## Build from source
 
 ```sh
-git clone https://github.com/ProwlrBot/quartz
+git clone https://github.com/kdairatchi/quartz
 cd quartz
 shards install
 shards build quartz --release

@@ -15,7 +15,7 @@ This is engineering-honest software. Phase 0 was scaffolding. Phases 1–4 cover
 ## Install
 
 ```sh
-git clone https://github.com/ProwlrBot/quartz && cd quartz
+git clone https://github.com/kdairatchi/quartz && cd quartz
 shards install
 shards build quartz --release
 ```

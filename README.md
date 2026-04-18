@@ -1,8 +1,8 @@
 # quartz
 
-[![ci](https://github.com/ProwlrBot/quartz/actions/workflows/ci.yml/badge.svg)](https://github.com/ProwlrBot/quartz/actions/workflows/ci.yml)
-[![security](https://github.com/ProwlrBot/quartz/actions/workflows/security.yml/badge.svg)](https://github.com/ProwlrBot/quartz/actions/workflows/security.yml)
-[![docs](https://github.com/ProwlrBot/quartz/actions/workflows/docs.yml/badge.svg)](https://github.com/ProwlrBot/quartz/actions/workflows/docs.yml)
+[![ci](https://github.com/kdairatchi/quartz/actions/workflows/ci.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/ci.yml)
+[![security](https://github.com/kdairatchi/quartz/actions/workflows/security.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/security.yml)
+[![docs](https://github.com/kdairatchi/quartz/actions/workflows/docs.yml/badge.svg)](https://github.com/kdairatchi/quartz/actions/workflows/docs.yml)
 [![crystal](https://img.shields.io/badge/crystal-1.19.1-000?logo=crystal)](https://crystal-lang.org)
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -21,7 +21,7 @@ Built with [hwaro](https://github.com/hahwul/hwaro); see `site/` and `scripts/bu
 ## Install
 
 ```sh
-git clone https://github.com/ProwlrBot/quartz && cd quartz
+git clone https://github.com/kdairatchi/quartz && cd quartz
 shards install
 shards build quartz --release
 ```
